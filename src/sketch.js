@@ -84,10 +84,11 @@ const CHARACTER_SELECT_SCENE = 4;
 var selectedCharacter = 0;
 let enemyManager;
 let spellManager;
-let consumableManager;
+let level;          // current DungeonLevel (grid of rooms)
+let dungeon;        // the room the player is standing in
+let levelNum = 1;
 const PROJECTILE_KEY = "2";   // fireball / icicle / rock
 const WALL_KEY = "3";         // fire wall / ice wall / tree wall
-const SWING_KEY = "1";        // sword swing (melee)
 function setup() {
   scene_num = 0; // game has not begun yet.
   start_pic = loadImage ('assets/gui/menu_background.png'); //menu image
@@ -122,13 +123,6 @@ function setup() {
     mage_walking_right_0, mage_walking_right_1, mage_walking_right_2,
     mage_down, mage_up,
     500, 300);
-  // sword swing sprites (two frames per direction: wind-up, then strike)
-  player.setAttackFrames({
-    left:  [loadImage ('assets/player_actions/Mage_left_attack1.png'),   loadImage ('assets/player_actions/Mage_left_attack2.png')],
-    right: [loadImage ('assets/player_actions/Mage_right_attack1_.png'), loadImage ('assets/player_actions/Mage_right_attack2.png')],
-    down:  [loadImage ('assets/player_actions/Mage_front_attack1.png'),  loadImage ('assets/player_actions/Mage_front_attack2.png')],
-    up:    [loadImage ('assets/player_actions/Mage_back_attack1.png'),   loadImage ('assets/player_actions/Mage_back_attack2.png')]
-  });
   createCanvas (windowWidth, windowHeight);
   not_generated = true;
   /*
@@ -146,8 +140,6 @@ function setup() {
   enemyManager = new EnemyManager();
   loadElementAssets();
   spellManager = new SpellManager();
-  loadConsumableAssets();
-  consumableManager = new ConsumableManager();
   
 }
 
@@ -178,31 +170,27 @@ function draw() {
 function loadMainMenu(){
   clear();
   background(start_pic);
-  const button = mainMenuPlayButtonBounds();
-  push();
-  rectMode(CORNER);
-  fill(mainMenuPlayButtonHovered() ? color(218, 160, 200) : color("purple"));
-  rect(button.x, button.y, button.width, button.height, 20);
+  // change button's color if hovered over
+  if (
+      mouseX >= (windowWidth/2.3) && 
+      mouseX <= (windowWidth/2.3 + 200) &&
+      mouseY >= (windowHeight/1.3) && 
+      mouseY <= (windowHeight/1.3 + 50)
+    ) {
+    fill (218, 160, 200);
+    if (mouseIsPressed == true) {
+      fill(218, 177, 218);
+      scene_num = CHARACTER_SELECT_SCENE;
+    }
+  } else {
+    fill("purple");
+  }
+  // create the 'play' button
+  rect(windowWidth/2.3, windowHeight/1.3, 200, 52, 20);
+  // create text for button
   textSize(50);
-  textAlign(CENTER, CENTER);
-  fill("white");
-  text("Play", button.x + button.width / 2, button.y + button.height / 2);
-  pop();
-}
-
-function mainMenuPlayButtonBounds() {
-  return {
-    x: windowWidth / 2.3,
-    y: windowHeight / 1.3,
-    width: 200,
-    height: 52
-  };
-}
-
-function mainMenuPlayButtonHovered() {
-  const button = mainMenuPlayButtonBounds();
-  return mouseX >= button.x && mouseX <= button.x + button.width &&
-    mouseY >= button.y && mouseY <= button.y + button.height;
+  fill ("white");
+  text ("Play", (windowWidth/2.3) + 50, windowHeight/1.3 + 40);
 }
 
 function startVideo() {
@@ -353,41 +341,31 @@ function movePlayer(){
     return;
   }
 
-  if (!player.isSwinging()) { // stand still while swinging the sword
   if(keyIsDown(UP_ARROW)){
-        player.moveUp(dungeon.getFilledSquares());
-    }
-    else if (keyIsDown(DOWN_ARROW)) {
-      player.moveDown(dungeon.getFilledSquares());
-    }
-    else if(keyIsDown(RIGHT_ARROW)){
-        player.moveRight(dungeon.getFilledSquares());
-    }
-    else if (keyIsDown(LEFT_ARROW)) {
-      player.moveLeft(dungeon.getFilledSquares());
-      
-    }
+      player.moveUp(dungeon.getFilledSquares());
+  }
+  else if (keyIsDown(DOWN_ARROW)) {
+    player.moveDown(dungeon.getFilledSquares());
+  }
+  else if(keyIsDown(RIGHT_ARROW)){
+      player.moveRight(dungeon.getFilledSquares());
+  }
+  else if (keyIsDown(LEFT_ARROW)) {
+    player.moveLeft(dungeon.getFilledSquares());
+    
   }
     player.update();
   const cx = player.getXPos() + 25;
   const cy = player.getYPos() + 25;
-  if (dungeon.isAtExit(cx, cy)){
-    dungeon.enterNextRoom();
-    const entrancePosition = { x: dungeon.getEntranceCol() * 50, y: 500 };
-    consumableManager.spawnForRoom(dungeon, player, entrancePosition);
-    player.setPosition(
-      entrancePosition.x,
-      entrancePosition.y
-    ); // just above the entrance door
+  const door = dungeon.getDoorAt(cx, cy);
+  if (door){
+    dungeon = level.moveThrough(door);   // same room object every time you come back
+    player.setPosition(ROOM_SPAWN[door].x, ROOM_SPAWN[door].y);
     enemyManager.spawnForRoom(dungeon, player);
     spellManager.clear();
   }
-  else if (dungeon.isAtEntrance(cx, cy)){
-    dungeon.goBack();
-    player.setPosition(dungeon.getExitCol() * 50, 50); // just below that room's exit door
-    enemyManager.spawnForRoom(dungeon, player);
-    consumableManager.spawnForRoom(dungeon, player);
-    spellManager.clear();
+  else if (dungeon.isAtExitDoor(cx, cy)){
+    startLevel(levelNum + 1);            // brand new layout for the next level
   }
   player.draw();
 }
@@ -416,7 +394,7 @@ function drawAbilityHud() {
     { key: WALL_KEY, config: element.wall, remaining: spellManager.wallCooldown }
   ];
   const panelWidth = 280;
-  const panelHeight = 220;
+  const panelHeight = 94;
   const panelX = Math.max(10, width - panelWidth - 10);
   const panelY = 10;
 
@@ -431,7 +409,7 @@ function drawAbilityHud() {
   text("Abilities", panelX + 10, panelY + 12);
 
   abilities.forEach((ability, index) => {
-    const x = panelX + 28 + index * 125;
+    const x = panelX + 18 + index * 125;
     const y = panelY + 45;
     if (ability.config.img) image(ability.config.img, x - 18, y - 18, 36, 36);
     drawCooldownCircle(x, y, 22, ability.remaining, ability.config.cooldown);
@@ -441,60 +419,7 @@ function drawAbilityHud() {
     textSize(13);
     text(ability.key, x, y + 34);
   });
-
-  textAlign(LEFT, CENTER);
-  fill(255);
-  textSize(12);
-  text("Inventory", panelX + 10, panelY + 86);
-  getInventoryConsumables().forEach((type, index) => {
-    const itemY = panelY + 112 + index * 32;
-    if (type.image) image(type.image, panelX + 12, itemY - 13, 26, 26);
-    noStroke();
-    fill(255);
-    textAlign(LEFT, CENTER);
-    textSize(12);
-    text(`${type.name} - ${type.size}  x${consumableManager.getCount(type.id)}`,
-      panelX + 46, itemY);
-    textAlign(RIGHT, CENTER);
-    fill(190, 190, 220);
-    text(type.key, panelX + panelWidth - 12, itemY);
-  });
   pop();
-}
-
-function getInventoryConsumables() {
-  return CONSUMABLE_TYPES.filter(type => consumableManager.getCount(type.id) > 0);
-}
-
-function drawConsumablePickups() {
-  for (const pickup of consumableManager.pickups) {
-    if (pickup.type.image) {
-      image(pickup.type.image, pickup.x + 9, pickup.y + 9, 32, 32);
-    } else {
-      noStroke();
-      fill(...pickup.type.color);
-      circle(pickup.x + 25, pickup.y + 25, 30);
-    }
-  }
-}
-
-function drawConsumptionIndicator() {
-  const consumption = consumableManager.activeConsumption;
-  if (!consumption) return;
-  const x = player.getXPos() + 25;
-  const y = player.getYPos() - 13;
-  const progress = 1 - consumption.remaining / consumption.total;
-  noFill();
-  stroke(70, 70, 85);
-  strokeWeight(4);
-  circle(x, y, 34);
-  stroke(100, 220, 150);
-  arc(x, y, 34, 34, -HALF_PI, -HALF_PI + TWO_PI * progress);
-  noStroke();
-  fill(255);
-  textAlign(CENTER, CENTER);
-  textSize(11);
-  text(`${(consumption.remaining / 60).toFixed(1)}s`, x, y);
 }
 
 function level1() {
@@ -503,13 +428,9 @@ function level1() {
   if (not_generated){
     startLevel(levelNum);
     not_generated = false;
-    enemyManager.spawnForRoom(dungeon, player);
-    consumableManager.spawnForRoom(dungeon, player);
-    spellManager.clear();
   }
   push();
   scale(width / 1000, height / 600);
-  dungeon.setLocked(enemyManager.hasLivingEnemies()); // doors stay shut until every monster is dead
   dungeon.drawDungeon();
   if (player.isDead()) {
     scene_num = 3;
@@ -517,20 +438,13 @@ function level1() {
     return;
   }
   movePlayer();
-  consumableManager.collectNearby(player);
-  consumableManager.update(player);
   const dungeonWalls = dungeon.getFilledSquares();
   const spellWalls = spellManager.getBlockingTiles();
   enemyManager.update(dungeonWalls.concat(spellWalls), player);
-  spellManager.update(dungeon.getFilledSquares(), enemyManager.getLivingEnemies());
+  spellManager.update(dungeon.getFilledSquares(), enemyManager.enemies);
   enemyManager.removeDead();
-  if (!enemyManager.hasLivingEnemies()) {
-    dungeon.markCurrentRoomCleared();   // remember it so the monsters don't come back
-  }
   enemyManager.draw();
   spellManager.draw();
-  drawConsumablePickups();
-  drawConsumptionIndicator();
   pop();
   drawAbilityHud();
 }
@@ -691,7 +605,6 @@ function updatePlayer(dt) {
 
 function restartGame() {
   player.resetHealth();
-  consumableManager.clearInventory();
   player.x = width / 2 - 25;
   player.y = height / 2 - 25;
   player.current_image = 0;
@@ -702,7 +615,7 @@ function restartGame() {
 
 function returnToMainMenu() {
   player.resetHealth();
-  consumableManager.clearInventory();
+  levelNum = 1;
   not_generated = true;
   selectedCharacter = 0;
   scene_num = 0;
@@ -712,37 +625,14 @@ function keyPressed() {
   // spells depend on the chosen element (Fire / Ice / Earth)
   if (scene_num !== 2 || player.isDead()) return;
   const element = ELEMENTS[selectedCharacter];
-  if (key === SWING_KEY) {
-    player.startSwing();
-  } else if (key === PROJECTILE_KEY) {
+  if (key === PROJECTILE_KEY) {
     spellManager.castProjectile(player, element.projectile);
   } else if (key === WALL_KEY) {
     spellManager.castWall(player, element.wall, dungeon.getFilledSquares());
-  } else {
-    const consumable = CONSUMABLE_TYPES.find(type => type.key === key);
-    if (consumable) consumableManager.startConsuming(consumable.id);
   }
 }
 
 function mousePressed() {
-  if (scene_num === 0) {
-    if (mainMenuPlayButtonHovered()) scene_num = CHARACTER_SELECT_SCENE;
-    return;
-  }
-
-  if (scene_num === 2 && !player.isDead()) {
-    const panelX = Math.max(10, width - 280 - 10);
-    const panelY = 10;
-    const inventoryItems = getInventoryConsumables();
-    const clickedIndex = Math.floor((mouseY - (panelY + 96)) / 32);
-    if (mouseX >= panelX && mouseX <= panelX + 280 &&
-        clickedIndex >= 0 && clickedIndex < inventoryItems.length &&
-        mouseY >= panelY + 96 && mouseY < panelY + 96 + inventoryItems.length * 32) {
-      consumableManager.startConsuming(inventoryItems[clickedIndex].id);
-      return;
-    }
-  }
-
   if (scene_num === 3) {
     if (deathButtonHovered(0)) restartGame();
     else if (deathButtonHovered(1)) returnToMainMenu();
