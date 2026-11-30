@@ -7,12 +7,19 @@ class DungeonRoom {
         this.wall_dirty = wall_dirty;
         this.exit_col = -1;
         this.entrance_col = null;
-        this.history = [];
+        this.rooms = [];        // every room generated so far, in order
+        this.currentIndex = -1; // which of those rooms we are standing in
+        this.locked = false;    // true while the doors are shut (monsters alive)
     }
 
 
 
 generateDungeon(entrance_col = null) {
+  // a brand new run (no entrance door) forgets every room from the last run
+  if (entrance_col === null){
+    this.rooms = [];
+    this.currentIndex = -1;
+  }
   this.map = [];
   this.entrance_col = entrance_col;
   let alive_probability = 0.15;
@@ -146,6 +153,9 @@ generateDungeon(entrance_col = null) {
     this.map[10][this.entrance_col] = 0;
   }
   this.map[6][10] = 0;
+  // remember this room so coming back to it later shows the same layout
+  this.rooms.push({map: this.map, exit_col: this.exit_col, entrance_col: this.entrance_col, cleared: false});
+  this.currentIndex = this.rooms.length - 1;
 }
 
 drawDungeon(){
@@ -169,11 +179,18 @@ drawDungeon(){
       }
     }
   }
-  fill("brown");
+  // while monsters are alive the doors are shut: dark red, and they act like walls
+  fill(this.locked ? "darkred" : "brown");
   rect(this.exit_col * 50, 0, 50, 50);
+  if (this.locked){
+    this.all_filled_squares.push(new Rectangle(this.exit_col * 50, 0, 50, 50));
+  }
   if (this.entrance_col !== null){
-    fill("darkblue");
+    fill(this.locked ? "darkred" : "darkblue");
     rect(this.entrance_col * 50, 11 * 50, 50, 50);
+    if (this.locked){
+      this.all_filled_squares.push(new Rectangle(this.entrance_col * 50, 11 * 50, 50, 50));
+    }
   }
 }
 
@@ -198,15 +215,47 @@ isAtEntrance(x, y){
 }
 
 enterNextRoom(){
-  // save this room, then build a new one whose entrance lines up with the door we just used
-  this.history.push({map: this.map, exit_col: this.exit_col, entrance_col: this.entrance_col});
-  this.generateDungeon(this.exit_col);
+  // go forward: reuse the next room if we have been there, otherwise build a new one
+  // whose entrance lines up with the door we just used
+  if (this.currentIndex < this.rooms.length - 1){
+    this.loadRoom(this.currentIndex + 1);
+  } else {
+    this.generateDungeon(this.exit_col);
+  }
 }
 
 goBack(){
-  const previous = this.history.pop();
-  this.map = previous.map;
-  this.exit_col = previous.exit_col;
-  this.entrance_col = previous.entrance_col;
+  if (this.currentIndex > 0){
+    this.loadRoom(this.currentIndex - 1);
+  }
+}
+
+loadRoom(index){
+  const room = this.rooms[index];
+  this.currentIndex = index;
+  this.map = room.map;
+  this.exit_col = room.exit_col;
+  this.entrance_col = room.entrance_col;
+}
+
+// a cleared room never spawns monsters again
+isCurrentRoomCleared(){
+  const room = this.rooms[this.currentIndex];
+  return room !== undefined && room.cleared;
+}
+
+markCurrentRoomCleared(){
+  const room = this.rooms[this.currentIndex];
+  if (room !== undefined){
+    room.cleared = true;
+  }
+}
+
+setLocked(locked){
+  this.locked = locked;
+}
+
+isLocked(){
+  return this.locked;
 }
 }

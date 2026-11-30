@@ -86,6 +86,7 @@ let enemyManager;
 let spellManager;
 const PROJECTILE_KEY = "2";   // fireball / icicle / rock
 const WALL_KEY = "3";         // fire wall / ice wall / tree wall
+const SWING_KEY = "1";        // sword swing (melee)
 function setup() {
   scene_num = 0; // game has not begun yet.
   start_pic = loadImage ('assets/gui/menu_background.png'); //menu image
@@ -120,6 +121,13 @@ function setup() {
     mage_walking_right_0, mage_walking_right_1, mage_walking_right_2,
     mage_down, mage_up,
     500, 300);
+  // sword swing sprites (two frames per direction: wind-up, then strike)
+  player.setAttackFrames({
+    left:  [loadImage ('assets/player_actions/Mage_left_attack1.png'),   loadImage ('assets/player_actions/Mage_left_attack2.png')],
+    right: [loadImage ('assets/player_actions/Mage_right_attack1_.png'), loadImage ('assets/player_actions/Mage_right_attack2.png')],
+    down:  [loadImage ('assets/player_actions/Mage_front_attack1.png'),  loadImage ('assets/player_actions/Mage_front_attack2.png')],
+    up:    [loadImage ('assets/player_actions/Mage_back_attack1.png'),   loadImage ('assets/player_actions/Mage_back_attack2.png')]
+  });
   createCanvas (windowWidth, windowHeight);
   not_generated = true;
   /*
@@ -328,18 +336,20 @@ function movePlayer(){
     return;
   }
 
+  if (!player.isSwinging()) { // stand still while swinging the sword
   if(keyIsDown(UP_ARROW)){
-      player.moveUp(dungeon.getFilledSquares());
-  }
-  else if (keyIsDown(DOWN_ARROW)) {
-    player.moveDown(dungeon.getFilledSquares());
-  }
-  else if(keyIsDown(RIGHT_ARROW)){
-      player.moveRight(dungeon.getFilledSquares());
-  }
-  else if (keyIsDown(LEFT_ARROW)) {
-    player.moveLeft(dungeon.getFilledSquares());
-    
+        player.moveUp(dungeon.getFilledSquares());
+    }
+    else if (keyIsDown(DOWN_ARROW)) {
+      player.moveDown(dungeon.getFilledSquares());
+    }
+    else if(keyIsDown(RIGHT_ARROW)){
+        player.moveRight(dungeon.getFilledSquares());
+    }
+    else if (keyIsDown(LEFT_ARROW)) {
+      player.moveLeft(dungeon.getFilledSquares());
+      
+    }
   }
     player.update();
   const cx = player.getXPos() + 25;
@@ -422,6 +432,7 @@ function level1() {
   }
   push();
   scale(width / 1000, height / 600);
+  dungeon.setLocked(enemyManager.hasLivingEnemies()); // doors stay shut until every monster is dead
   dungeon.drawDungeon();
   if (player.isDead()) {
     scene_num = 3;
@@ -429,11 +440,15 @@ function level1() {
     return;
   }
   movePlayer();
+  player.updateSwing(enemyManager.getLivingEnemies());
   const dungeonWalls = dungeon.getFilledSquares();
   const spellWalls = spellManager.getBlockingTiles();
   enemyManager.update(dungeonWalls.concat(spellWalls), player);
-  spellManager.update(dungeon.getFilledSquares(), enemyManager.enemies);
+  spellManager.update(dungeon.getFilledSquares(), enemyManager.getLivingEnemies());
   enemyManager.removeDead();
+  if (!enemyManager.hasLivingEnemies()) {
+    dungeon.markCurrentRoomCleared();   // remember it so the monsters don't come back
+  }
   enemyManager.draw();
   spellManager.draw();
   pop();
@@ -615,7 +630,9 @@ function keyPressed() {
   // spells depend on the chosen element (Fire / Ice / Earth)
   if (scene_num !== 2 || player.isDead()) return;
   const element = ELEMENTS[selectedCharacter];
-  if (key === PROJECTILE_KEY) {
+  if (key === SWING_KEY) {
+    player.startSwing();
+  } else if (key === PROJECTILE_KEY) {
     spellManager.castProjectile(player, element.projectile);
   } else if (key === WALL_KEY) {
     spellManager.castWall(player, element.wall, dungeon.getFilledSquares());
