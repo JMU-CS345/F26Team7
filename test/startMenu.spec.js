@@ -35,4 +35,36 @@ describe("Start Menu Video & Input", function() {
 
     expect(mockVideo.play).toHaveBeenCalled();
   });
+
+  it("keeps the Play label centered and waits for a new click after returning to the menu", function() {
+    scene_num = 0;
+    const button = mainMenuPlayButtonBounds();
+    mouseX = button.x + button.width / 2;
+    mouseY = button.y + button.height / 2;
+    mouseIsPressed = true;
+    spyOn(window, 'clear');
+    spyOn(window, 'background');
+    spyOn(window, 'push');
+    spyOn(window, 'pop');
+    spyOn(window, 'rectMode');
+    spyOn(window, 'fill');
+    spyOn(window, 'rect');
+    spyOn(window, 'textSize');
+    spyOn(window, 'textAlign');
+    spyOn(window, 'text');
+
+    loadMainMenu();
+
+    expect(scene_num).toBe(0);
+    expect(window.textAlign).toHaveBeenCalledWith(CENTER, CENTER);
+    expect(window.text).toHaveBeenCalledWith(
+      "Play",
+      button.x + button.width / 2,
+      button.y + button.height / 2
+    );
+
+    mouseIsPressed = false;
+    mousePressed();
+    expect(scene_num).toBe(CHARACTER_SELECT_SCENE);
+  });
 });

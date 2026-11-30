@@ -1,6 +1,7 @@
 // Hat placement (in pixels, for the 50x50 mage tile). Tweak these if the hat looks off.
 const HAT_SCALE = 0.75;    // 1 = same size as the mage tile, smaller = smaller hat
 const HAT_BRIM_Y = 16;     // y position of the hat's brim inside the tile (0 = top edge, 50 = bottom edge)
+const PLAYER_HITBOX_INSET = 5;
 
 // Collision box = the 50x50 sprite shrunk by this many pixels on every side.
 // Bigger = more forgiving around corners and doors (door gaps are 50px wide).
@@ -23,39 +24,34 @@ class Player {
         this.health = this.maxHealth;
   
     }
-    
-    // True if the player's hitbox, placed with its sprite's top-left at (nx, ny),
-    // overlaps any 50x50 wall square.
-    hitsWall(nx, ny, map_of_squares) {
-        const left = nx + HITBOX_INSET;
-        const right = nx + 50 - HITBOX_INSET;
-        const top = ny + HITBOX_INSET;
-        const bottom = ny + 50 - HITBOX_INSET;
-        for (let i = 0; i < map_of_squares.length; i++) {
-            const wx = map_of_squares[i].getX();
-            const wy = map_of_squares[i].getY();
-            if (right > wx && left < wx + 50 && bottom > wy && top < wy + 50) {
-                return true;
-            }
-        }
-        return false;
-    }
 
-    // Moves up to `speed` pixels in direction (dx, dy), stopping flush against
-    // walls and the screen edge instead of a few pixels short. Returns true if it moved.
-    tryMove(dx, dy, map_of_squares) {
-        for (let step = this.speed; step > 0; step--) {
-            const nx = this.x + dx * step;
-            const ny = this.y + dy * step;
-            if (nx < 0 || nx > 1000 - 50 || ny < 0 || ny > 600 - 50) continue;
-            if (!this.hitsWall(nx, ny, map_of_squares)) {
-                this.x = nx;
-                this.y = ny;
-                return true;
-            }
+        isBlockedByWalls(x, y, map_of_squares) {
+            const left = x + PLAYER_HITBOX_INSET;
+            const right = x + 50 - PLAYER_HITBOX_INSET;
+            const top = y + PLAYER_HITBOX_INSET;
+            const bottom = y + 50 - PLAYER_HITBOX_INSET;
+
+            return map_of_squares.some(square => {
+                const squareLeft = square.getX();
+                const squareTop = square.getY();
+                return left < squareLeft + square.width &&
+                    right > squareLeft &&
+                    top < squareTop + square.height &&
+                    bottom > squareTop;
+            });
         }
-        return false;
+    
+    moveUp(map_of_squares) {
+            if (this.isBlockedByWalls(this.x, this.y - this.speed, map_of_squares)) return;
+        if (this.y <= 0){
+            return;
+        }
+        this.current_image = 7;
+        this.count -= 1;
+        this.y -= this.speed;
     }
+    moveDown(map_of_squares) {
+        if (this.isBlockedByWalls(this.x, this.y + this.speed, map_of_squares)) return;
 
     moveUp(map_of_squares) {
         this.current_image = 7; // face up even when blocked, so spells aim correctly
@@ -68,6 +64,11 @@ class Player {
         this.count -= 1;
     }
     moveLeft(map_of_squares) {
+        if (this.isBlockedByWalls(this.x - this.speed, this.y, map_of_squares)) return;
+        if (this.x <= 0){
+            return;
+        }
+        this.count -= 1;
         //immediately flips the mage if it was facing right
         if (this.current_image > 2) {
             this.current_image = 0;
@@ -83,8 +84,13 @@ class Player {
         }
     }
     moveRight(map_of_squares) {
-        //immediately flips the mage if it was facing left
-        if (this.current_image <= 2) {
+        if (this.isBlockedByWalls(this.x + this.speed, this.y, map_of_squares)) return;
+        if (this.x >= 1000 - 50){
+            return;
+        }
+        this.count -= 1;
+         //immediately flips the mage if it was facing left
+        if (this.current_image <= 2){
             this.current_image = 3;
         }
         if (!this.tryMove(1, 0, map_of_squares)) return;
