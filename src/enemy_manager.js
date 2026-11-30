@@ -29,6 +29,9 @@ class EnemyManager {
   spawnForRoom(dungeon, player) {
     this.clear();
     this.hitCooldown = 0;
+    if (dungeon.isCurrentRoomCleared()) {
+      return;                      // already cleared: monsters never respawn
+    }
 
     // collect every empty floor tile that is far enough from the player
     const px = player.getXPos() + 25;
@@ -65,6 +68,10 @@ class EnemyManager {
       this.hitCooldown -= 1;
     }
     for (const enemy of this.enemies) {
+      if (enemy.isDead()) {
+        enemy.updateDeath();           // dead enemies freeze and play the death animation
+        continue;
+      }
       enemy.update(walls, player);
       if (this.hitCooldown === 0 && enemy.canDamage() && enemy.touchesPlayer(player)) {
         player.takeDamage(enemy.damage);
@@ -74,14 +81,29 @@ class EnemyManager {
     }
   }
 
-  // Remove enemies killed by spells.
+  // enemies that are still alive (dying ones don't count)
+  getLivingEnemies() {
+    return this.enemies.filter(e => !e.isDead());
+  }
+
+  hasLivingEnemies() {
+    return this.enemies.some(e => !e.isDead());
+  }
+
+  // Remove enemies whose death animation has finished.
   removeDead() {
-    this.enemies = this.enemies.filter(e => !e.isDead());
+    this.enemies = this.enemies.filter(e => !e.isGone());
   }
 
   draw() {
     for (const enemy of this.enemies) {
-      enemy.draw();
+      if (enemy.isDead()) {
+        tint(255, 70, 70, enemy.getDeathAlpha());   // turn red, then fade out
+        enemy.draw();
+        noTint();
+      } else {
+        enemy.draw();
+      }
     }
   }
 }
