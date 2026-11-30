@@ -84,6 +84,9 @@ const CHARACTER_SELECT_SCENE = 4;
 var selectedCharacter = 0;
 let enemyManager;
 let spellManager;
+let level;          // current DungeonLevel (grid of rooms)
+let dungeon;        // the room the player is standing in
+let levelNum = 1;
 const PROJECTILE_KEY = "2";   // fireball / icicle / rock
 const WALL_KEY = "3";         // fire wall / ice wall / tree wall
 function setup() {
@@ -128,7 +131,7 @@ function setup() {
   wall = loadImage ('assets/env/wall.png');
   wall_dirty = loadImage ('assets/env/wall_dirty.PNG');
   floor = loadImage ('assets/env/floor.PNG');
-  dungeon = new DungeonRoom(floor, wall, wall_dirty);
+  // the level and its rooms are built in startLevel() the first time level1() runs
   /*
    ENEMIES
   */
@@ -322,6 +325,16 @@ function startLevel1() {
   }
 }
 
+// Builds a fresh level (new random-walk layout) and drops the player in its start room.
+function startLevel(n) {
+  levelNum = n;
+  level = new DungeonLevel(levelNum, floor, wall, wall_dirty);
+  dungeon = level.currentRoom();
+  player.setPosition(500, 300);
+  enemyManager.spawnForRoom(dungeon, player);
+  spellManager.clear();
+}
+
 function movePlayer(){
   if (player.isDead()) {
     player.draw();
@@ -344,17 +357,15 @@ function movePlayer(){
     player.update();
   const cx = player.getXPos() + 25;
   const cy = player.getYPos() + 25;
-  if (dungeon.isAtExit(cx, cy)){
-    dungeon.enterNextRoom();
-    player.setPosition(dungeon.getEntranceCol() * 50, 500); // just above the entrance door
+  const door = dungeon.getDoorAt(cx, cy);
+  if (door){
+    dungeon = level.moveThrough(door);   // same room object every time you come back
+    player.setPosition(ROOM_SPAWN[door].x, ROOM_SPAWN[door].y);
     enemyManager.spawnForRoom(dungeon, player);
     spellManager.clear();
   }
-  else if (dungeon.isAtEntrance(cx, cy)){
-    dungeon.goBack();
-    player.setPosition(dungeon.getExitCol() * 50, 50); // just below that room's exit door
-    enemyManager.spawnForRoom(dungeon, player);
-    spellManager.clear();
+  else if (dungeon.isAtExitDoor(cx, cy)){
+    startLevel(levelNum + 1);            // brand new layout for the next level
   }
   player.draw();
 }
@@ -415,10 +426,8 @@ function level1() {
   clear();
   background(0);
   if (not_generated){
-    dungeon.generateDungeon();
+    startLevel(levelNum);
     not_generated = false;
-    enemyManager.spawnForRoom(dungeon, player);
-    spellManager.clear();
   }
   push();
   scale(width / 1000, height / 600);
@@ -606,6 +615,7 @@ function restartGame() {
 
 function returnToMainMenu() {
   player.resetHealth();
+  levelNum = 1;
   not_generated = true;
   selectedCharacter = 0;
   scene_num = 0;

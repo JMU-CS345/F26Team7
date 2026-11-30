@@ -2,6 +2,10 @@
 const HAT_SCALE = 0.75;    // 1 = same size as the mage tile, smaller = smaller hat
 const HAT_BRIM_Y = 16;     // y position of the hat's brim inside the tile (0 = top edge, 50 = bottom edge)
 
+// Collision box = the 50x50 sprite shrunk by this many pixels on every side.
+// Bigger = more forgiving around corners and doors (door gaps are 50px wide).
+const HITBOX_INSET = 10;
+
 class Player {
     constructor(image0_left, image1_left, image2_left, 
         image0_right, image1_right, image2_right, 
@@ -20,97 +24,78 @@ class Player {
   
     }
     
-    moveUp(map_of_squares) {
-        for (let i = 0; i < map_of_squares.length; i++){
-            if (Math.abs(this.y - (map_of_squares[i].getY() + 50)) < 5 &&
-             this.x + 25 >= map_of_squares[i].getX()  &&
-             this.x + 25 <= map_of_squares[i].getX() + 50
-            ){
-                return;
+    // True if the player's hitbox, placed with its sprite's top-left at (nx, ny),
+    // overlaps any 50x50 wall square.
+    hitsWall(nx, ny, map_of_squares) {
+        const left = nx + HITBOX_INSET;
+        const right = nx + 50 - HITBOX_INSET;
+        const top = ny + HITBOX_INSET;
+        const bottom = ny + 50 - HITBOX_INSET;
+        for (let i = 0; i < map_of_squares.length; i++) {
+            const wx = map_of_squares[i].getX();
+            const wy = map_of_squares[i].getY();
+            if (right > wx && left < wx + 50 && bottom > wy && top < wy + 50) {
+                return true;
             }
         }
-        if (this.y <= 0){
-            return;
+        return false;
+    }
+
+    // Moves up to `speed` pixels in direction (dx, dy), stopping flush against
+    // walls and the screen edge instead of a few pixels short. Returns true if it moved.
+    tryMove(dx, dy, map_of_squares) {
+        for (let step = this.speed; step > 0; step--) {
+            const nx = this.x + dx * step;
+            const ny = this.y + dy * step;
+            if (nx < 0 || nx > 1000 - 50 || ny < 0 || ny > 600 - 50) continue;
+            if (!this.hitsWall(nx, ny, map_of_squares)) {
+                this.x = nx;
+                this.y = ny;
+                return true;
+            }
         }
-        this.current_image = 7;
+        return false;
+    }
+
+    moveUp(map_of_squares) {
+        this.current_image = 7; // face up even when blocked, so spells aim correctly
+        if (!this.tryMove(0, -1, map_of_squares)) return;
         this.count -= 1;
-        this.y -= this.speed;
     }
     moveDown(map_of_squares) {
-        for (let i = 0; i < map_of_squares.length; i++){
-            if (Math.abs((this.y + 50) - (map_of_squares[i].getY())) < 5 &&
-             this.x + 25 >= map_of_squares[i].getX()  &&
-             this.x + 25 <= map_of_squares[i].getX() + 50
-            ){
-                return;
-            }
-        }
-
-        if (this.y >= 600 - 50){
-            return;
-        }
         this.current_image = 6;
+        if (!this.tryMove(0, 1, map_of_squares)) return;
         this.count -= 1;
-        this.y += this.speed;
     }
     moveLeft(map_of_squares) {
-        for (let i = 0; i < map_of_squares.length; i++){
-            if (Math.abs((this.x) - (map_of_squares[i].getX() + 50)) < 5 &&
-             ((this.y + 50 >= map_of_squares[i].getY()  &&
-             this.y + 50  <= map_of_squares[i].getY() + 50) ||
-             (this.y + 25 >= map_of_squares[i].getY()  &&
-             this.y + 25 <= map_of_squares[i].getY() + 50))
-            ){
-                return;
-            }
-        }
-        if (this.x <= 0){
-            return;
-        }
-        this.count -= 1;
         //immediately flips the mage if it was facing right
-        if (this.current_image > 2){
+        if (this.current_image > 2) {
             this.current_image = 0;
         }
+        if (!this.tryMove(-1, 0, map_of_squares)) return;
+        this.count -= 1;
         if (this.count == 0) {
-            if (this.current_image >= 2 
-            ){
+            if (this.current_image >= 2) {
                 this.current_image = 0;
             } else {
                 this.current_image += 1;
             }
         }
-        this.x -= this.speed;
     }
     moveRight(map_of_squares) {
-        for (let i = 0; i < map_of_squares.length; i++){
-            if (Math.abs((this.x + 50) - (map_of_squares[i].getX())) < 5 &&
-             ((this.y + 50 >= map_of_squares[i].getY()  &&
-             this.y + 50  <= map_of_squares[i].getY() + 50) ||
-             (this.y + 25 >= map_of_squares[i].getY()  &&
-             this.y + 25 <= map_of_squares[i].getY() + 50))
-            ){
-                return;
-            }
-        }
-        if (this.x >= 1000 - 50){
-            return;
-        }
-        this.count -= 1;
-         //immediately flips the mage if it was facing left
-        if (this.current_image <= 2){
+        //immediately flips the mage if it was facing left
+        if (this.current_image <= 2) {
             this.current_image = 3;
         }
+        if (!this.tryMove(1, 0, map_of_squares)) return;
+        this.count -= 1;
         if (this.count == 0) {
-            if (this.current_image < 3 ||
-                this.current_image >= 5){
-
+            if (this.current_image < 3 || this.current_image >= 5) {
                 this.current_image = 3;
             } else {
                 this.current_image += 1;
             }
         }
-        this.x += this.speed;
     }
     update() {
         if (this.count == 0) {
