@@ -32,32 +32,17 @@ function roomDoorTile(dir) {
 // One room. Generated ONCE in the constructor and never re-rolled.
 // ---------------------------------------------------------------
 class DungeonRoom {
-  constructor(floor, wall, wall_dirty, doors, type, exitDir = null) {
-    this.floor = floor;
-    this.wall = wall;
-    this.wall_dirty = wall_dirty;
-    this.doors = doors;   // {N:bool, S:bool, W:bool, E:bool}
-    this.type = type;     // "start" | "hub" | "deadend" | "exit"
-    this.exitDir = exitDir; // wall holding the purple exit door (exit room only)
-    this.map = [];
-    this.all_filled_squares = [];
-    this.generate();
-  }
-
-  generate() {
-    const wall_probability = 0.15;
-    const dirty_probability = 0.6;
-
-    for (let i = 0; i < ROOM_ROWS; i++) {
-      this.map[i] = [];
-      for (let j = 0; j < ROOM_COLS; j++) {
-        const border = i === 0 || j === 0 || i === ROOM_ROWS - 1 || j === ROOM_COLS - 1;
-        if (border || Math.random() < wall_probability) {
-          this.map[i][j] = Math.random() < dirty_probability ? 2 : 1;
-        } else {
-          this.map[i][j] = 0;
-        }
-      }
+    constructor(floor, wall, wall_dirty){
+        this.map = [];
+        this.all_filled_squares = [];
+        this.floor = floor;
+        this.wall = wall;
+        this.wall_dirty = wall_dirty;
+        this.exit_col = -1;
+        this.entrance_col = null;
+        this.rooms = [];        // every room generated so far, in order
+        this.currentIndex = -1; // which of those rooms we are standing in
+        this.locked = false;    // true while the doors are shut (monsters alive)
     }
 
     // Carve each door plus a clear lane from it to the room's centre,
@@ -76,12 +61,24 @@ class DungeonRoom {
     if (this.exitDir === "W") { for (let j = 0; j <= mc; j++) this.map[mr][j] = 0; this.map[mr][0] = 5; }
     if (this.exitDir === "E") { for (let j = mc; j < ROOM_COLS; j++) this.map[mr][j] = 0; this.map[mr][ROOM_COLS - 1] = 5; }
 
-    // wall rectangles only change when the room is generated, so build them once
-    this.all_filled_squares = [];
-    for (let i = 0; i < ROOM_ROWS; i++) {
-      for (let j = 0; j < ROOM_COLS; j++) {
-        if (this.map[i][j] === 1 || this.map[i][j] === 2) {
-          this.all_filled_squares.push(new Rectangle(j * ROOM_TILE, i * ROOM_TILE, ROOM_TILE, ROOM_TILE));
+generateDungeon(entrance_col = null) {
+  // a brand new run (no entrance door) forgets every room from the last run
+  if (entrance_col === null){
+    this.rooms = [];
+    this.currentIndex = -1;
+  }
+  this.map = [];
+  this.entrance_col = entrance_col;
+  let alive_probability = 0.15;
+  let dirty_probability = 0.6;
+  // initial generation
+  for (let i = 0; i < 12; i++){
+    this.map[i] = [];
+    for (let j = 0; j < 20; j++) {
+      if (Math.random() < alive_probability
+      || i == 0 || j == 0 || i == 11 || j == 19){
+        if (Math.random() < dirty_probability){
+           this.map[i][j] = 2; 
         }
       }
     }
@@ -133,6 +130,10 @@ class DungeonRoom {
     const d = roomDoorTile(this.exitDir);
     return Math.floor(x / ROOM_TILE) === d.col && Math.floor(y / ROOM_TILE) === d.row;
   }
+  this.map[6][10] = 0;
+  // remember this room so coming back to it later shows the same layout
+  this.rooms.push({map: this.map, exit_col: this.exit_col, entrance_col: this.entrance_col, cleared: false});
+  this.currentIndex = this.rooms.length - 1;
 }
 
 // ---------------------------------------------------------------
@@ -206,7 +207,21 @@ class DungeonLevel {
         this.layout[i][j] = doorCount === 1 ? "deadend" : "hub";
       }
     }
-    this.layout[this.startR][this.startC] = "start";
+  }
+  // while monsters are alive the doors are shut: dark red, and they act like walls
+  fill(this.locked ? "darkred" : "brown");
+  rect(this.exit_col * 50, 0, 50, 50);
+  if (this.locked){
+    this.all_filled_squares.push(new Rectangle(this.exit_col * 50, 0, 50, 50));
+  }
+  if (this.entrance_col !== null){
+    fill(this.locked ? "darkred" : "darkblue");
+    rect(this.entrance_col * 50, 11 * 50, 50, 50);
+    if (this.locked){
+      this.all_filled_squares.push(new Rectangle(this.entrance_col * 50, 11 * 50, 50, 50));
+    }
+  }
+}
 
     // --- the exit is the dead end farthest from the start ---
     const dist = this.distancesFromStart();
@@ -272,20 +287,48 @@ class DungeonLevel {
     return this.rooms[r][c];
   }
 
-  currentRoom() {
-    return this.getRoom(this.currentR, this.currentC);
+enterNextRoom(){
+  // go forward: reuse the next room if we have been there, otherwise build a new one
+  // whose entrance lines up with the door we just used
+  if (this.currentIndex < this.rooms.length - 1){
+    this.loadRoom(this.currentIndex + 1);
+  } else {
+    this.generateDungeon(this.exit_col);
   }
+}
 
-  // walk through door dir ("N"/"S"/"W"/"E"); returns the room you arrive in
-  moveThrough(dir) {
-    this.currentR += ROOM_DIRS[dir][0];
-    this.currentC += ROOM_DIRS[dir][1];
-    return this.currentRoom();
+goBack(){
+  if (this.currentIndex > 0){
+    this.loadRoom(this.currentIndex - 1);
   }
+}
 
-  // handy for checking the layout: console.log(level.debugLayout())
-  debugLayout() {
-    const sym = { start: "S", hub: "H", deadend: "D", exit: "X" };
-    return this.layout.map(row => row.map(t => (t ? sym[t] : ".")).join(" ")).join("\n");
+loadRoom(index){
+  const room = this.rooms[index];
+  this.currentIndex = index;
+  this.map = room.map;
+  this.exit_col = room.exit_col;
+  this.entrance_col = room.entrance_col;
+}
+
+// a cleared room never spawns monsters again
+isCurrentRoomCleared(){
+  const room = this.rooms[this.currentIndex];
+  return room !== undefined && room.cleared;
+}
+
+markCurrentRoomCleared(){
+  const room = this.rooms[this.currentIndex];
+  if (room !== undefined){
+    room.cleared = true;
   }
+}
+
+setLocked(locked){
+  this.locked = locked;
+}
+
+isLocked(){
+  return this.locked;
+}
 }

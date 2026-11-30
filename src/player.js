@@ -6,6 +6,16 @@ const HAT_BRIM_Y = 16;     // y position of the hat's brim inside the tile (0 = 
 // Bigger = more forgiving around corners and doors (door gaps are 50px wide).
 const HITBOX_INSET = 10;
 
+// Melee swing (key 1). Times are in frames (60 per second).
+const MELEE = {
+    damage: 12,      // health taken from each enemy hit (enemies have 30)
+    reach: 45,       // how far past the mage's body the swing reaches, in pixels
+    width: 60,       // how wide the swing area is, in pixels
+    duration: 18,    // total length of the swing
+    strikeFrame: 9,  // frame of the swing where the damage lands (when the sword comes down)
+    cooldown: 30     // frames before the mage can swing again
+};
+
 class Player {
     constructor(image0_left, image1_left, image2_left, 
         image0_right, image1_right, image2_right, 
@@ -21,7 +31,11 @@ class Player {
         this.movement = createVector(0,0);
         this.maxHealth = 100;
         this.health = this.maxHealth;
-  
+        this.attackFrames = null;
+        this.swingTimer = 0;
+        this.swingCooldown = 0;
+        this.swingFacing = [0, 1];
+        this.swingHitDone = false;
     }
     
     // True if the player's hitbox, placed with its sprite's top-left at (nx, ny),
@@ -135,6 +149,76 @@ class Player {
         return this.health / this.maxHealth;
     }
 
+    // frames = { left: [img1, img2], right: [img1, img2], down: [img1, img2], up: [img1, img2] }
+    setAttackFrames(frames) {
+        this.attackFrames = frames;
+    }
+
+    // starts a melee swing in the direction the mage faces; returns false if it can't swing yet
+    startSwing() {
+        if (this.isDead() || this.swingTimer > 0 || this.swingCooldown > 0) return false;
+        this.swingTimer = MELEE.duration;
+        this.swingFacing = this.getFacing();
+        this.swingHitDone = false;
+        return true;
+    }
+
+    isSwinging() {
+        return this.swingTimer > 0;
+    }
+
+    // 0 = wind-up frame, 1 = strike frame
+    getSwingFrame() {
+        return (MELEE.duration - this.swingTimer) < MELEE.strikeFrame ? 0 : 1;
+    }
+
+    // rectangle in front of the mage that the swing can hit
+    getSwingHitbox() {
+        const [dx, dy] = this.swingFacing;
+        const cx = this.x + 25;
+        const cy = this.y + 25;
+        const length = 25 + MELEE.reach;
+        const half = MELEE.width / 2;
+        if (dx !== 0) {
+            return { x: dx > 0 ? cx : cx - length, y: cy - half, width: length, height: MELEE.width };
+        }
+        return { x: cx - half, y: dy > 0 ? cy : cy - length, width: MELEE.width, height: length };
+    }
+
+    // call once per frame; damages each enemy in range once, when the strike frame is reached.
+    // returns how many enemies were hit this frame
+    updateSwing(enemies = []) {
+        if (this.swingCooldown > 0) this.swingCooldown -= 1;
+        if (this.swingTimer <= 0) return 0;
+
+        let hits = 0;
+        const elapsed = MELEE.duration - this.swingTimer;
+        if (!this.swingHitDone && elapsed >= MELEE.strikeFrame) {
+            this.swingHitDone = true;
+            const box = this.getSwingHitbox();
+            for (const enemy of enemies) {
+                const e = enemy.getHitbox();
+                if (box.x < e.x + e.width && box.x + box.width > e.x &&
+                    box.y < e.y + e.height && box.y + box.height > e.y) {
+                    enemy.takeDamage(MELEE.damage);
+                    hits += 1;
+                }
+            }
+        }
+        this.swingTimer -= 1;
+        if (this.swingTimer === 0) this.swingCooldown = MELEE.cooldown;
+        return hits;
+    }
+
+    getAttackSprite() {
+        const [dx, dy] = this.swingFacing;
+        let dir = "up";
+        if (dx < 0) dir = "left";
+        else if (dx > 0) dir = "right";
+        else if (dy > 0) dir = "down";
+        return this.attackFrames[dir][this.getSwingFrame()];
+    }
+
     // robe and hat images worn on top of the mage sprite (set when the game starts)
     setOutfit(hatImage, robeImage) {
         this.hat = hatImage;
@@ -173,7 +257,15 @@ class Player {
     }
 
     draw() {
-    image(this.frames[this.current_image], this.x, this.y, 50,50);
+    let sprite = this.frames[this.current_image];
+    if (this.isSwinging() && this.attackFrames) {
+        const attackSprite = this.getAttackSprite();
+        // if an attack image failed to load, keep showing the normal sprite instead of vanishing
+        if (attackSprite && attackSprite.width > 1) {
+            sprite = attackSprite;
+        }
+    }
+    image(sprite, this.x, this.y, 50,50);
     this.drawOutfitPiece(this.robe, false);
     this.drawHat();
 
