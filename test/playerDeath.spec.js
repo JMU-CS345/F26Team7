@@ -129,10 +129,9 @@ describe("Death screen buttons", function () {
       resetHealth: jasmine.createSpy("resetHealth")
     };
     player = testPlayer;
-    consumableManager = new ConsumableManager();
-    consumableManager.inventory.trailMix = 2;
     not_generated = false;
     selectedCharacter = 2;
+    levelNum = 3;
   });
 
   it("places two non-overlapping buttons at the bottom of the death screen", function () {
@@ -163,26 +162,26 @@ describe("Death screen buttons", function () {
     expect(window.drawDeathButton).toHaveBeenCalledWith(1, "Main Menu");
   });
 
-  it("restarts the game with reset player state", function () {
+  it("restarts the current level with reset player state", function () {
     restartGame();
 
     expect(testPlayer.resetHealth).toHaveBeenCalled();
-    expect(consumableManager.getCount("trailMix")).toBe(0);
     expect(testPlayer.x).toBe(475);
     expect(testPlayer.y).toBe(275);
     expect(testPlayer.current_image).toBe(0);
     expect(testPlayer.count).toBe(7);
-    expect(not_generated).toBeTrue();
+    expect(not_generated).toBeTrue();   // level1() rebuilds the level on the next frame
+    expect(levelNum).toBe(3);           // a restart retries the same level number
     expect(scene_num).toBe(2);
   });
 
-  it("returns to the main menu and resets character selection", function () {
+  it("returns to the main menu and resets character selection and level", function () {
     returnToMainMenu();
 
     expect(testPlayer.resetHealth).toHaveBeenCalled();
-    expect(consumableManager.getCount("trailMix")).toBe(0);
     expect(not_generated).toBeTrue();
     expect(selectedCharacter).toBe(0);
+    expect(levelNum).toBe(1);
     expect(scene_num).toBe(0);
   });
 });

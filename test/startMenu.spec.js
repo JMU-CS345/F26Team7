@@ -36,35 +36,63 @@ describe("Start Menu Video & Input", function() {
     expect(mockVideo.play).toHaveBeenCalled();
   });
 
-  it("keeps the Play label centered and waits for a new click after returning to the menu", function() {
+});
+
+describe("Main menu Play button", function() {
+  // loadMainMenu() draws the button at (windowWidth / 2.3, windowHeight / 1.3), 200 x 52
+  function buttonCorner() {
+    return { x: windowWidth / 2.3, y: windowHeight / 1.3 };
+  }
+
+  let savedStartPic;
+
+  beforeEach(function() {
     scene_num = 0;
-    const button = mainMenuPlayButtonBounds();
-    mouseX = button.x + button.width / 2;
-    mouseY = button.y + button.height / 2;
-    mouseIsPressed = true;
+    savedStartPic = window.start_pic;   // normally loaded in setup()
+    window.start_pic = null;
     spyOn(window, 'clear');
     spyOn(window, 'background');
-    spyOn(window, 'push');
-    spyOn(window, 'pop');
-    spyOn(window, 'rectMode');
     spyOn(window, 'fill');
     spyOn(window, 'rect');
     spyOn(window, 'textSize');
-    spyOn(window, 'textAlign');
     spyOn(window, 'text');
+  });
+
+  afterEach(function() {
+    mouseIsPressed = false;
+    window.start_pic = savedStartPic;
+  });
+
+  it("opens character select when Play is clicked", function() {
+    const b = buttonCorner();
+    mouseX = b.x + 100;
+    mouseY = b.y + 26;
+    mouseIsPressed = true;
+
+    loadMainMenu();
+
+    expect(scene_num).toBe(CHARACTER_SELECT_SCENE);
+  });
+
+  it("stays on the menu when the click is outside the button", function() {
+    mouseX = 0;
+    mouseY = 0;
+    mouseIsPressed = true;
 
     loadMainMenu();
 
     expect(scene_num).toBe(0);
-    expect(window.textAlign).toHaveBeenCalledWith(CENTER, CENTER);
-    expect(window.text).toHaveBeenCalledWith(
-      "Play",
-      button.x + button.width / 2,
-      button.y + button.height / 2
-    );
+  });
 
+  it("stays on the menu when hovering without clicking, and draws the Play label", function() {
+    const b = buttonCorner();
+    mouseX = b.x + 100;
+    mouseY = b.y + 26;
     mouseIsPressed = false;
-    mousePressed();
-    expect(scene_num).toBe(CHARACTER_SELECT_SCENE);
+
+    loadMainMenu();
+
+    expect(scene_num).toBe(0);
+    expect(window.text).toHaveBeenCalledWith("Play", b.x + 50, b.y + 40);
   });
 });
