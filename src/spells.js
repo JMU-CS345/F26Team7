@@ -11,7 +11,7 @@ const ELEMENTS = [
     name: "Fire",
     spellsText: "Fireball + Fire Wall",
     hat: "assets/abilities/FireMageHat.png",
-    robe: "assets/abilities/FireMageRobs.png",
+    robe: "assets/abilities/FireMageRobe.png",
     projectile: { name: "Fireball", asset: "assets/abilities/Fireball.png", damage: 10, speed: 8, size: 40, rotates: true, cooldown: 25 },
     wall: { name: "Fire Wall", asset: "assets/abilities/FireWall.png", damage: 5, lifetime: 180, tickFrames: 30, length: 3, cooldown: 120 }
   },

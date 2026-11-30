@@ -54,6 +54,18 @@ describe("Player health", function () {
     expect(player.health).toBe(100);
     expect(player.isDead()).toBeFalse();
   });
+
+  it("uses a smaller collision hitbox than the player sprite", function () {
+    const player = makePlayer();
+    player.setPosition(100, 100);
+    const wall = new Rectangle(150, 100, 50, 50);
+
+    player.moveRight([wall]);
+    expect(player.getXPos()).toBe(104);
+
+    player.moveRight([wall]);
+    expect(player.getXPos()).toBe(104);
+  });
 });
 
 describe("Death screen buttons", function () {
@@ -71,6 +83,8 @@ describe("Death screen buttons", function () {
       resetHealth: jasmine.createSpy("resetHealth")
     };
     player = testPlayer;
+    consumableManager = new ConsumableManager();
+    consumableManager.inventory.trailMix = 2;
     not_generated = false;
     selectedCharacter = 2;
   });
@@ -107,6 +121,7 @@ describe("Death screen buttons", function () {
     restartGame();
 
     expect(testPlayer.resetHealth).toHaveBeenCalled();
+    expect(consumableManager.getCount("trailMix")).toBe(0);
     expect(testPlayer.x).toBe(475);
     expect(testPlayer.y).toBe(275);
     expect(testPlayer.current_image).toBe(0);
@@ -119,6 +134,7 @@ describe("Death screen buttons", function () {
     returnToMainMenu();
 
     expect(testPlayer.resetHealth).toHaveBeenCalled();
+    expect(consumableManager.getCount("trailMix")).toBe(0);
     expect(not_generated).toBeTrue();
     expect(selectedCharacter).toBe(0);
     expect(scene_num).toBe(0);
