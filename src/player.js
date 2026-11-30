@@ -1,6 +1,7 @@
 // Hat placement (in pixels, for the 50x50 mage tile). Tweak these if the hat looks off.
 const HAT_SCALE = 0.75;    // 1 = same size as the mage tile, smaller = smaller hat
 const HAT_BRIM_Y = 16;     // y position of the hat's brim inside the tile (0 = top edge, 50 = bottom edge)
+const PLAYER_HITBOX_INSET = 5;
 
 class Player {
     constructor(image0_left, image1_left, image2_left, 
@@ -19,16 +20,25 @@ class Player {
         this.health = this.maxHealth;
   
     }
+
+        isBlockedByWalls(x, y, map_of_squares) {
+            const left = x + PLAYER_HITBOX_INSET;
+            const right = x + 50 - PLAYER_HITBOX_INSET;
+            const top = y + PLAYER_HITBOX_INSET;
+            const bottom = y + 50 - PLAYER_HITBOX_INSET;
+
+            return map_of_squares.some(square => {
+                const squareLeft = square.getX();
+                const squareTop = square.getY();
+                return left < squareLeft + square.width &&
+                    right > squareLeft &&
+                    top < squareTop + square.height &&
+                    bottom > squareTop;
+            });
+        }
     
     moveUp(map_of_squares) {
-        for (let i = 0; i < map_of_squares.length; i++){
-            if (Math.abs(this.y - (map_of_squares[i].getY() + 50)) < 5 &&
-             this.x + 25 >= map_of_squares[i].getX()  &&
-             this.x + 25 <= map_of_squares[i].getX() + 50
-            ){
-                return;
-            }
-        }
+            if (this.isBlockedByWalls(this.x, this.y - this.speed, map_of_squares)) return;
         if (this.y <= 0){
             return;
         }
@@ -37,14 +47,7 @@ class Player {
         this.y -= this.speed;
     }
     moveDown(map_of_squares) {
-        for (let i = 0; i < map_of_squares.length; i++){
-            if (Math.abs((this.y + 50) - (map_of_squares[i].getY())) < 5 &&
-             this.x + 25 >= map_of_squares[i].getX()  &&
-             this.x + 25 <= map_of_squares[i].getX() + 50
-            ){
-                return;
-            }
-        }
+        if (this.isBlockedByWalls(this.x, this.y + this.speed, map_of_squares)) return;
 
         if (this.y >= 600 - 50){
             return;
@@ -54,16 +57,7 @@ class Player {
         this.y += this.speed;
     }
     moveLeft(map_of_squares) {
-        for (let i = 0; i < map_of_squares.length; i++){
-            if (Math.abs((this.x) - (map_of_squares[i].getX() + 50)) < 5 &&
-             ((this.y + 50 >= map_of_squares[i].getY()  &&
-             this.y + 50  <= map_of_squares[i].getY() + 50) ||
-             (this.y + 25 >= map_of_squares[i].getY()  &&
-             this.y + 25 <= map_of_squares[i].getY() + 50))
-            ){
-                return;
-            }
-        }
+        if (this.isBlockedByWalls(this.x - this.speed, this.y, map_of_squares)) return;
         if (this.x <= 0){
             return;
         }
@@ -83,16 +77,7 @@ class Player {
         this.x -= this.speed;
     }
     moveRight(map_of_squares) {
-        for (let i = 0; i < map_of_squares.length; i++){
-            if (Math.abs((this.x + 50) - (map_of_squares[i].getX())) < 5 &&
-             ((this.y + 50 >= map_of_squares[i].getY()  &&
-             this.y + 50  <= map_of_squares[i].getY() + 50) ||
-             (this.y + 25 >= map_of_squares[i].getY()  &&
-             this.y + 25 <= map_of_squares[i].getY() + 50))
-            ){
-                return;
-            }
-        }
+        if (this.isBlockedByWalls(this.x + this.speed, this.y, map_of_squares)) return;
         if (this.x >= 1000 - 50){
             return;
         }
