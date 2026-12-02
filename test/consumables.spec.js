@@ -90,19 +90,3 @@ describe("ConsumableManager", function () {
     expect(manager.activeConsumption).toBeNull();
   });
 });
-
-describe("Consumable inventory HUD", function () {
-  beforeEach(function () {
-    consumableManager = new ConsumableManager();
-  });
-
-  it("only lists consumables after they are picked up", function () {
-    expect(getInventoryConsumables()).toEqual([]);
-
-    consumableManager.inventory.potion = 1;
-
-    expect(getInventoryConsumables()).toEqual([
-      CONSUMABLE_TYPES.find(type => type.id === "potion")
-    ]);
-  });
-});

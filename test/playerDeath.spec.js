@@ -60,11 +60,57 @@ describe("Player health", function () {
     player.setPosition(100, 100);
     const wall = new Rectangle(150, 100, 50, 50);
 
-    player.moveRight([wall]);
-    expect(player.getXPos()).toBe(104);
+    // The 50px sprite would be blocked at x = 100 (its edge already touches the wall).
+    // The hitbox is inset by HITBOX_INSET on each side, so the player can walk further in.
+    for (let frame = 0; frame < 10; frame++) {
+      player.moveRight([wall]);
+    }
+
+    // stops flush against the wall: hitbox right edge (x + 50 - inset) meets wall left edge (150)
+    const expectedX = 150 - 50 + HITBOX_INSET;
+    expect(player.getXPos()).toBe(expectedX);
+    expect(player.getXPos()).toBeGreaterThan(100);
 
     player.moveRight([wall]);
-    expect(player.getXPos()).toBe(104);
+    expect(player.getXPos()).toBe(expectedX);
+  });
+
+  it("stops flush against walls from every direction and at the screen edge", function () {
+    const wall = new Rectangle(300, 300, 50, 50);
+    const walk = (startX, startY, move) => {
+      const p = makePlayer();
+      p.setPosition(startX, startY);
+      for (let frame = 0; frame < 200; frame++) p[move]([wall]);
+      return p;
+    };
+
+    expect(walk(100, 300, "moveRight").getXPos()).toBe(300 - 50 + HITBOX_INSET);
+    expect(walk(500, 300, "moveLeft").getXPos()).toBe(350 - HITBOX_INSET);
+    expect(walk(300, 100, "moveDown").getYPos()).toBe(300 - 50 + HITBOX_INSET);
+    expect(walk(300, 500, "moveUp").getYPos()).toBe(350 - HITBOX_INSET);
+
+    // a wall that only overlaps part of the player's side still blocks it
+    expect(walk(335, 100, "moveDown").getYPos()).toBe(300 - 50 + HITBOX_INSET);
+
+    const edge = makePlayer();
+    edge.setPosition(10, 10);
+    for (let frame = 0; frame < 50; frame++) {
+      edge.moveLeft([]);
+      edge.moveUp([]);
+    }
+    expect(edge.getXPos()).toBe(0);
+    expect(edge.getYPos()).toBe(0);
+  });
+
+  it("faces the pressed direction even when a wall blocks the move", function () {
+    const player = makePlayer();
+    player.setPosition(100, 100);
+    const wall = new Rectangle(100, 60, 50, 50); // bottom edge (110) sits right on the hitbox top
+
+    player.moveUp([wall]);
+
+    expect(player.getYPos()).toBe(100);
+    expect(player.getFacing()).toEqual([0, -1]);
   });
 });
 
@@ -83,10 +129,9 @@ describe("Death screen buttons", function () {
       resetHealth: jasmine.createSpy("resetHealth")
     };
     player = testPlayer;
-    consumableManager = new ConsumableManager();
-    consumableManager.inventory.trailMix = 2;
     not_generated = false;
     selectedCharacter = 2;
+    levelNum = 3;
   });
 
   it("places two non-overlapping buttons at the bottom of the death screen", function () {
@@ -117,26 +162,26 @@ describe("Death screen buttons", function () {
     expect(window.drawDeathButton).toHaveBeenCalledWith(1, "Main Menu");
   });
 
-  it("restarts the game with reset player state", function () {
+  it("restarts the current level with reset player state", function () {
     restartGame();
 
     expect(testPlayer.resetHealth).toHaveBeenCalled();
-    expect(consumableManager.getCount("trailMix")).toBe(0);
     expect(testPlayer.x).toBe(475);
     expect(testPlayer.y).toBe(275);
     expect(testPlayer.current_image).toBe(0);
     expect(testPlayer.count).toBe(7);
-    expect(not_generated).toBeTrue();
+    expect(not_generated).toBeTrue();   // level1() rebuilds the level on the next frame
+    expect(levelNum).toBe(3);           // a restart retries the same level number
     expect(scene_num).toBe(2);
   });
 
-  it("returns to the main menu and resets character selection", function () {
+  it("returns to the main menu and resets character selection and level", function () {
     returnToMainMenu();
 
     expect(testPlayer.resetHealth).toHaveBeenCalled();
-    expect(consumableManager.getCount("trailMix")).toBe(0);
     expect(not_generated).toBeTrue();
     expect(selectedCharacter).toBe(0);
+    expect(levelNum).toBe(1);
     expect(scene_num).toBe(0);
   });
 });

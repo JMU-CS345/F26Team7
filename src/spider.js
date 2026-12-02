@@ -20,14 +20,14 @@ class Spider extends Enemy {
 
   constructor(x, y) {
     super(Spider.frames, x, y, {
-      speed: 2.6,          // chase speed (player is 4)
+      speed: 2,          // chase speed (player is 4)
       damage: 15,
       frameInterval: 8     // legs move fast
     });
 
     // ---- tuning ----
     this.lungeRange = 90;      // distance (px) at which it lunges and shows the attack image
-    this.lungeSpeed = 4.2;     // speed while lunging
+    this.lungeSpeed = 3;     // speed while lunging
     this.retreatSpeed = 3.5;   // speed while running away
     this.retreatFrames = 70;   // how long it runs away
     this.restFrames = 90;      // how long it waits before coming back (60 frames = 1 sec)
