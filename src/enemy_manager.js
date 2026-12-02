@@ -98,9 +98,9 @@ class EnemyManager {
   draw() {
     for (const enemy of this.enemies) {
       if (enemy.isDead()) {
-        tint(255, 70, 70, enemy.getDeathAlpha());   // turn red, then fade out
+        drawingContext.globalAlpha = enemy.getDeathAlpha() / 255;   // fade out
         enemy.draw();
-        noTint();
+        drawingContext.globalAlpha = 1;
       } else {
         enemy.draw();
       }
