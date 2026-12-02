@@ -355,6 +355,7 @@ function movePlayer(){
     
   }
     player.update();
+    player.updateSwing(enemyManager.getLivingEnemies());
   const cx = player.getXPos() + 25;
   const cy = player.getYPos() + 25;
   const door = dungeon.getDoorAt(cx, cy);
