@@ -27,6 +27,8 @@ class Enemy {
 
     this.maxHealth = settings.health ?? 30;             // hit points
     this.health = this.maxHealth;
+    this.deathFrames = settings.deathFrames ?? 30;      // how long the red death animation lasts
+    this.deathTimer = this.deathFrames;
 
     this.frameIndex = 0;
     this.frameTick = 0;
@@ -105,6 +107,23 @@ class Enemy {
 
   isDead() {
     return this.health <= 0;
+  }
+
+  // counts down the death animation (EnemyManager calls this every frame for dead enemies)
+  updateDeath() {
+    if (this.deathTimer > 0) {
+      this.deathTimer -= 1;
+    }
+  }
+
+  // true once the death animation is over and the enemy can be removed
+  isGone() {
+    return this.isDead() && this.deathTimer <= 0;
+  }
+
+  // 0-255: solid for most of the death animation, then fades out over the last 10 frames
+  getDeathAlpha() {
+    return 255 * Math.min(1, Math.max(0, this.deathTimer / 10));
   }
 
   // hitbox as a plain rectangle (used by spells)
