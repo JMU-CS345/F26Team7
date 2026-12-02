@@ -17,7 +17,7 @@ const CONFIG = {
     menuBackground: "assets/menu_background.png", // 960x540
     playButton:     "assets/play_button.png",     // optional
     playButtonHover:"assets/play_button_hover.png", // optional
-    introVideo:     "assets/intro.mp4",
+    introVideo:     "assets/gui/intro.mp4",
     level1Background: "assets/level1_background.png", // optional
     playerFrame1: "assets/player_1.png", // optional; walking frame 1
     playerFrame2: "assets/player_2.png", // optional walking frame 2
@@ -98,7 +98,7 @@ function setup() {
   /*
     INTRO VIDEO
   */
- introVideo = createVideo("assets/intro.mp4");
+ introVideo = createVideo("assets/gui/intro.mp4");
  introVideo.hide(); // we draw it on the canvas ourselves
  introVideo.elt.addEventListener("error", () => { videoFailed = true; });
  introVideo.elt.addEventListener("ended", startLevel1);
