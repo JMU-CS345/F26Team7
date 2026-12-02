@@ -94,6 +94,7 @@ let dungeon;        // the room the player is standing in
 let levelNum = 1;
 const PROJECTILE_KEY = "2";   // fireball / icicle / rock
 const WALL_KEY = "3";         // fire wall / ice wall / tree wall
+const MELEE_KEY = "1";
 function setup() {
   scene_num = 0; // game has not begun yet.
   start_pic = loadImage ('assets/gui/menu_background.png'); //menu image
@@ -148,7 +149,12 @@ function setup() {
   consumableManager = new ConsumableManager();
   loadConsumableAssets();
   meleeWeaponImage = loadImage("assets/player_actions/Mage_front_attack1.png");
-  
+  player.setAttackFrames({
+    left:  [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")],
+    right: [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")],
+    down:  [loadImage("assets/player_actions/Mage_front_attack1.png"), loadImage("assets/player_actions/Mage_front_attack2.png")],
+    up:    [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")]
+  });
 }
 
 function windowResized() {
@@ -1294,7 +1300,9 @@ function keyPressed() {
     return;
   }
   const element = ELEMENTS[selectedCharacter];
-  if (key === PROJECTILE_KEY) {
+  if (key === MELEE_KEY) {
+    player.startSwing();
+  } else if (key === PROJECTILE_KEY) {
     spellManager.castProjectile(player, element.projectile);
   } else if (key === WALL_KEY) {
     spellManager.castWall(player, element.wall, dungeon.getFilledSquares());
