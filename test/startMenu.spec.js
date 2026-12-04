@@ -39,9 +39,8 @@ describe("Start Menu Video & Input", function() {
 });
 
 describe("Main menu Play button", function() {
-  // loadMainMenu() draws the button at (windowWidth / 2.3, windowHeight / 1.3), 200 x 52
   function buttonCorner() {
-    return { x: windowWidth / 2.3, y: windowHeight / 1.3 };
+    return mainMenuPlayButtonBounds();
   }
 
   let savedStartPic;
@@ -52,9 +51,13 @@ describe("Main menu Play button", function() {
     window.start_pic = null;
     spyOn(window, 'clear');
     spyOn(window, 'background');
+    spyOn(window, 'push');
+    spyOn(window, 'pop');
+    spyOn(window, 'rectMode');
     spyOn(window, 'fill');
     spyOn(window, 'rect');
     spyOn(window, 'textSize');
+    spyOn(window, 'textAlign');
     spyOn(window, 'text');
   });
 
@@ -69,7 +72,7 @@ describe("Main menu Play button", function() {
     mouseY = b.y + 26;
     mouseIsPressed = true;
 
-    loadMainMenu();
+    mousePressed();
 
     expect(scene_num).toBe(CHARACTER_SELECT_SCENE);
   });
@@ -79,7 +82,7 @@ describe("Main menu Play button", function() {
     mouseY = 0;
     mouseIsPressed = true;
 
-    loadMainMenu();
+    mousePressed();
 
     expect(scene_num).toBe(0);
   });
@@ -93,6 +96,18 @@ describe("Main menu Play button", function() {
     loadMainMenu();
 
     expect(scene_num).toBe(0);
-    expect(window.text).toHaveBeenCalledWith("Play", b.x + 50, b.y + 40);
+    expect(window.textAlign).toHaveBeenCalledWith(CENTER, CENTER);
+    expect(window.text).toHaveBeenCalledWith("Play", b.x + 100, b.y + 26);
+  });
+
+  it("does not activate Play from a held click after returning to the menu", function() {
+    const b = buttonCorner();
+    mouseX = b.x + 100;
+    mouseY = b.y + 26;
+    mouseIsPressed = true;
+
+    loadMainMenu();
+
+    expect(scene_num).toBe(0);
   });
 });

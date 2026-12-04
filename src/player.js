@@ -4,7 +4,7 @@ const HAT_BRIM_Y = 16;     // y position of the hat's brim inside the tile (0 = 
 
 // Collision box = the 50x50 sprite shrunk by this many pixels on every side.
 // Bigger = more forgiving around corners and doors (door gaps are 50px wide).
-const HITBOX_INSET = 10;
+const HITBOX_INSET = 12;
 
 // Melee swing (key 1). Times are in frames (60 per second).
 const MELEE = {

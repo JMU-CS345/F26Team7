@@ -184,27 +184,27 @@ function draw() {
 function loadMainMenu(){
   clear();
   background(start_pic);
-  // change button's color if hovered over
-  if (
-      mouseX >= (windowWidth/2.3) && 
-      mouseX <= (windowWidth/2.3 + 200) &&
-      mouseY >= (windowHeight/1.3) && 
-      mouseY <= (windowHeight/1.3 + 50)
-    ) {
-    fill (218, 160, 200);
-    if (mouseIsPressed == true) {
-      fill(218, 177, 218);
-      scene_num = CHARACTER_SELECT_SCENE;
-    }
-  } else {
-    fill("purple");
-  }
-  // create the 'play' button
-  rect(windowWidth/2.3, windowHeight/1.3, 200, 52, 20);
-  // create text for button
+  const button = mainMenuPlayButtonBounds();
+  const hovered = mouseX >= button.x && mouseX <= button.x + button.width &&
+    mouseY >= button.y && mouseY <= button.y + button.height;
+  push();
+  rectMode(CORNER);
+  fill(hovered ? color(218, 160, 200) : color("purple"));
+  rect(button.x, button.y, button.width, button.height, 20);
   textSize(50);
-  fill ("white");
-  text ("Play", (windowWidth/2.3) + 50, windowHeight/1.3 + 40);
+  textAlign(CENTER, CENTER);
+  fill("white");
+  text("Play", button.x + button.width / 2, button.y + button.height / 2);
+  pop();
+}
+
+function mainMenuPlayButtonBounds() {
+  return {
+    x: windowWidth / 2.3,
+    y: windowHeight / 1.3,
+    width: 200,
+    height: 52
+  };
 }
 
 function startVideo() {
@@ -1327,6 +1327,15 @@ function keyPressed() {
 }
 
 function mousePressed() {
+  if (scene_num === 0) {
+    const button = mainMenuPlayButtonBounds();
+    if (mouseX >= button.x && mouseX <= button.x + button.width &&
+        mouseY >= button.y && mouseY <= button.y + button.height) {
+      scene_num = CHARACTER_SELECT_SCENE;
+    }
+    return;
+  }
+
   if (scene_num === 3) {
     if (deathButtonHovered(0)) restartGame();
     else if (deathButtonHovered(1)) returnToMainMenu();
