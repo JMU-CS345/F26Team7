@@ -184,27 +184,27 @@ function draw() {
 function loadMainMenu(){
   clear();
   background(start_pic);
-  // change button's color if hovered over
-  if (
-      mouseX >= (windowWidth/2.3) && 
-      mouseX <= (windowWidth/2.3 + 200) &&
-      mouseY >= (windowHeight/1.3) && 
-      mouseY <= (windowHeight/1.3 + 50)
-    ) {
-    fill (218, 160, 200);
-    if (mouseIsPressed == true) {
-      fill(218, 177, 218);
-      scene_num = CHARACTER_SELECT_SCENE;
-    }
-  } else {
-    fill("purple");
-  }
-  // create the 'play' button
-  rect(windowWidth/2.3, windowHeight/1.3, 200, 52, 20);
-  // create text for button
+  const button = mainMenuPlayButtonBounds();
+  const hovered = mouseX >= button.x && mouseX <= button.x + button.width &&
+    mouseY >= button.y && mouseY <= button.y + button.height;
+  push();
+  rectMode(CORNER);
+  fill(hovered ? color(218, 160, 200) : color("purple"));
+  rect(button.x, button.y, button.width, button.height, 20);
   textSize(50);
-  fill ("white");
-  text ("Play", (windowWidth/2.3) + 50, windowHeight/1.3 + 40);
+  textAlign(CENTER, CENTER);
+  fill("white");
+  text("Play", button.x + button.width / 2, button.y + button.height / 2);
+  pop();
+}
+
+function mainMenuPlayButtonBounds() {
+  return {
+    x: windowWidth / 2.3,
+    y: windowHeight / 1.3,
+    width: 200,
+    height: 52
+  };
 }
 
 function startVideo() {
@@ -391,15 +391,15 @@ function drawCooldownCircle(x, y, radius, remaining, total) {
   push();
   const progress = total > 0 ? 1 - remaining / total : 1;
   noFill();
-  stroke(70, 70, 85);
+  stroke(105, 78, 42);
   strokeWeight(4);
   circle(x, y, radius * 2);
-  stroke(progress >= 1 ? color(90, 230, 120) : color(255, 190, 80));
+  stroke(progress >= 1 ? color(255, 216, 126) : color(205, 166, 87));
   arc(x, y, radius * 2, radius * 2, -HALF_PI,
     -HALF_PI + TWO_PI * constrain(progress, 0, 1));
   if (remaining > 0) {
     noStroke();
-    fill(255);
+    fill(248, 222, 161);
     textSize(11);
     text(`${(remaining / 60).toFixed(1)}s`, x, y);
   }
@@ -412,27 +412,43 @@ function drawAbilityHud() {
     { key: PROJECTILE_KEY, config: element.projectile, remaining: spellManager.projectileCooldown },
     { key: WALL_KEY, config: element.wall, remaining: spellManager.wallCooldown }
   ];
-  const panelWidth = 280;
-  const panelHeight = 94;
-  const panelX = Math.max(10, width - panelWidth - 10);
-  const panelY = 10;
+  const scale = Math.min(width / 960, height / 540);
+  const panelWidth = 280 * scale;
+  const panelHeight = 104 * scale;
+  const panelX = Math.max(10 * scale, width - panelWidth - 10 * scale);
+  const panelY = 10 * scale;
 
   push();
   rectMode(CORNER);
+  stroke(147, 111, 54);
+  strokeWeight(scale);
+  fill(10, 8, 21, 250);
+  rect(panelX, panelY, panelWidth, panelHeight, 8 * scale);
+  noFill();
+  stroke(205, 166, 87, 100);
+  rect(panelX + 4 * scale, panelY + 4 * scale,
+    panelWidth - 8 * scale, panelHeight - 8 * scale, 6 * scale);
   noStroke();
-  fill(20, 16, 40, 220);
-  rect(panelX, panelY, panelWidth, panelHeight, 10);
+  fill(229, 198, 126);
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(10 * scale);
+  text("ABILITIES", panelX + 14 * scale, panelY + 16 * scale);
+  textStyle(NORMAL);
 
   abilities.forEach((ability, index) => {
-    const x = panelX + 68 + index * 125;
-    const y = panelY + 45;
-    if (ability.config.img) image(ability.config.img, x - 18, y - 18, 36, 36);
-    drawCooldownCircle(x, y, 22, ability.remaining, ability.config.cooldown);
+    const x = panelX + (68 + index * 125) * scale;
+    const y = panelY + 54 * scale;
+    if (ability.config.img) {
+      image(ability.config.img, x - 18 * scale, y - 18 * scale,
+        36 * scale, 36 * scale);
+    }
+    drawCooldownCircle(x, y, 22 * scale, ability.remaining, ability.config.cooldown);
     noStroke();
-    fill(255);
+    fill(248, 222, 161);
     textAlign(CENTER, CENTER);
-    textSize(13);
-    text(ability.key, x, y + 34);
+    textSize(11 * scale);
+    text(ability.key, x, y + 35 * scale);
   });
   pop();
 }
@@ -1064,7 +1080,7 @@ function level1() {
     return;
   }
 
-  if (inventoryProgress > 0) {
+  if (inventoryOpen || inventoryProgress > 0) {
     player.draw();
     enemyManager.draw();
     spellManager.draw();
@@ -1074,6 +1090,7 @@ function level1() {
   }
 
   movePlayer();
+  consumableManager.collectNearby(player);
   consumableManager.update(player);
   drawConsumptionProgress();
   const dungeonWalls = dungeon.getFilledSquares();
@@ -1310,6 +1327,15 @@ function keyPressed() {
 }
 
 function mousePressed() {
+  if (scene_num === 0) {
+    const button = mainMenuPlayButtonBounds();
+    if (mouseX >= button.x && mouseX <= button.x + button.width &&
+        mouseY >= button.y && mouseY <= button.y + button.height) {
+      scene_num = CHARACTER_SELECT_SCENE;
+    }
+    return;
+  }
+
   if (scene_num === 3) {
     if (deathButtonHovered(0)) restartGame();
     else if (deathButtonHovered(1)) returnToMainMenu();
