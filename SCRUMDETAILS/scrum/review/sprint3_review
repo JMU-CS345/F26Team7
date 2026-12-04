@@ -27,7 +27,7 @@
 *Tell the stakeholder whether the sprint delivered what it set out to.*
 
 **The goal we set:** We set out to create working healing items, dungeon levels
-that have a start and end (plus rooms that branch out randomly), and an inventory system.
+that have a start and end (plus rooms that branch out randomly), basic melee, and an inventory system.
 
 **Did we meet it?** Yes we met our goal
 
@@ -43,10 +43,10 @@ _
 
 | Issue # | User story | Estimate | Owner | Done? | Built by |
 |---------|------------|----------|-------|-------|----------|
-|    23    |    Dungeon Environment  |    3    |    Victor   |     yes  |   Victor        |
+|    23    |    Dungeon environment  |    3    |    Victor   |     yes  |   Victor        |
 |    12     |  Consumable items |    3     |   Z   |   yes    |    Z      |
-|    11     | Inventory |   3      |  Z  |   yes  |    Victor, Nate       |
-|    3   |  Player Health and Permadeath Loop          |    3      |  Z     |  yes     | Z, Nate          |
+|    11     | Inventory |   3      |  Z  |   yes  |    Z      |
+|    18   |  Player melee |    3      |  Mamadou     |  yes     | Mamadou         |
 |         |            |          |       |       |           |
 
 ---
@@ -80,34 +80,21 @@ _
 
 *Presenter: be ready to explain and answer questions about every completed story, including work you didn't build.*
 
-### Issue #3: *Player Health and Permadeath keep loop*
+### Issue #23: *Dungeon Environment*
 
-[Check] GGiven the player is currently in a dungeon run and has health remaining, When the player takes damage, Then the player's health decreases by the correct amount and the 8-bit health bar immediately updates to display the player's current health.
+[Check] Given the player starts a new level, when the player spawns into the starting room, the levels are loaded with an end room, with rooms that branch off.
 
-[Check] Given the player's health reaches 0 HP, When the final damage is received, Then player movement and actions are disabled, a death animation plays, and a "Game Over" screen is displayed after the animation finishes.
+### Issue #12: *Consumable Items*
 
-[Check] Given the player has died and the run has ended, When the player returns to the main menu, Then all unsaved run inventory and current-run gold are removed while any previously saved or permanent progress remains intact.
+[Check] Given the player walks over a food item or potion, when they walk over it, then it appears in their inventory and increases their health on use.
 
-### Issue #5: *Enemy Defeated*
+### Issue #11: *Inventory*
 
-[Check] Given an enemy was alive, when that enemy's health reaches zero, then the enemy should "die"
-[Check] Given an enemy is fighting the player, when the enemy "dies", it's appearance changes and it stops moving.
+[Check] Given the player wants to view all their items, when they press i on the keyboard, then a menu will pop up on the screen and show the player all the items they have collected.
 
-### Issue #60: *Enemy Creation*
+### Issue #18: *Player Melee*
 
-[Check] Given the player enters a dungeon room, when they load in to the room, then there will be enemies that attempt to attack them
-[Check] Given the player is in a dungeon room, when there are enemies in the room, then the enemies will approach the player
-[Check] Given the player is in a dungeon room, when they are hit by an enemies attack, their health will decrease and may be given detrimental effects
-[Check] Given the enemy is attacked by the player, when the enemies health reaches zero, then they will die, dropping loot and disappearing from the screen
-
-
-### Issue #61 *Basic Spells* 
-[Check] Given the player is in a dungeon room, when they press 1, then they will perform a melee attack
-[Check] Given the player performs a melee attack, when an enemy is within range, then the enemy will lose health
-[Check] Given the player is in a dungeon room, when they press 2, then they will perform a ranged attack
-[Check] Given the player performs a ranged attack, when an enemy is hit by the ranged attack, then the enemy will lose health
-[Check] Given the player is in a dungeon room, when they press 3, then they will create a blockade of some sort
-[Check] Given the player creates a blockade, when an enemy runs into the blockage, then the enemy will recieve some kind of status effect related to the type of blockade.
+[Check] Given the player wants to damage an enemy in close proximity, when the select 1 on the keyboard, then the player sprite will show a sword and damage all enemies nearby.
 
 ---
 
@@ -127,7 +114,7 @@ _
 *Record what the instructor said: what they liked, what should change, and any new priorities. (Sprint 4: write "n/a")*
 Sprint 1: he wants some mobs and some diffrent look floors on each doungen.
 Sprint 2: He said we completed what we set out to do, so N/A
-_
+Sprint 3: Professor Riley said we completed what we set out to do, but mentioned polishing being needed.
 
 ---
 
@@ -139,9 +126,12 @@ _
 
 **Priorities changed:** N/A
 
-**Stories removed:** N/A
+**Stories removed:** 
+1. User Story: As a player, I want to be able to solve simple puzzles that reward me with usable and non-usable items.
+2. User story: As the player I want to be able to pick what race I am so that the game has more creativity.
+details: Allow the player to chose between different races like orc, elf, human, and etc.
 
-**If no change was needed, why not?** We did not need to and since we were on our fist sprint didnt want to risk it.
+**If no change was needed, why not?**
 
 ---
 
