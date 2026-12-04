@@ -181,30 +181,44 @@ function draw() {
   }
 }
 
+// Where the main menu "Play" button sits (same {x, y, width, height} shape as the other buttons).
+function mainMenuPlayButtonBounds() {
+  return {
+    x: windowWidth / 2.3,
+    y: windowHeight / 1.3,
+    width: 200,
+    height: 52
+  };
+}
+
+function mainMenuPlayButtonHovered() {
+  return containsPoint(mainMenuPlayButtonBounds(), mouseX, mouseY);
+}
+
+// Opens character select. Only called from a fresh mouse press (see mousePressed),
+// so a mouse button that was already held down when the menu appeared does nothing.
+function pressMainMenuPlayButton() {
+  if (!mainMenuPlayButtonHovered()) return false;
+  scene_num = CHARACTER_SELECT_SCENE;
+  return true;
+}
+
 function loadMainMenu(){
   clear();
   background(start_pic);
+  const button = mainMenuPlayButtonBounds();
   // change button's color if hovered over
-  if (
-      mouseX >= (windowWidth/2.3) && 
-      mouseX <= (windowWidth/2.3 + 200) &&
-      mouseY >= (windowHeight/1.3) && 
-      mouseY <= (windowHeight/1.3 + 50)
-    ) {
-    fill (218, 160, 200);
-    if (mouseIsPressed == true) {
-      fill(218, 177, 218);
-      scene_num = CHARACTER_SELECT_SCENE;
-    }
+  if (mainMenuPlayButtonHovered()) {
+    fill(mouseIsPressed ? color(218, 177, 218) : color(218, 160, 200));
   } else {
     fill("purple");
   }
   // create the 'play' button
-  rect(windowWidth/2.3, windowHeight/1.3, 200, 52, 20);
+  rect(button.x, button.y, button.width, button.height, 20);
   // create text for button
   textSize(50);
   fill ("white");
-  text ("Play", (windowWidth/2.3) + 50, windowHeight/1.3 + 40);
+  text ("Play", button.x + 50, button.y + 40);
 }
 
 function startVideo() {
@@ -1324,6 +1338,11 @@ function keyPressed() {
 }
 
 function mousePressed() {
+  if (scene_num === 0) {
+    pressMainMenuPlayButton();
+    return;
+  }
+
   if (scene_num === 3) {
     if (deathButtonHovered(0)) restartGame();
     else if (deathButtonHovered(1)) returnToMainMenu();
