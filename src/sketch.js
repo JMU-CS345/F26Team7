@@ -17,7 +17,7 @@ const CONFIG = {
     menuBackground: "assets/menu_background.png", // 960x540
     playButton:     "assets/play_button.png",     // optional
     playButtonHover:"assets/play_button_hover.png", // optional
-    introVideo:     "assets/intro.mp4",
+    introVideo:     "assets/gui/intro_vid.mp4",
     level1Background: "assets/level1_background.png", // optional
     playerFrame1: "assets/player_1.png", // optional; walking frame 1
     playerFrame2: "assets/player_2.png", // optional walking frame 2
@@ -104,7 +104,7 @@ function setup() {
   /*
     INTRO VIDEO
   */
- introVideo = createVideo("assets/intro.mp4");
+ introVideo = createVideo("assets/gui/intro_vid.mp4");
  introVideo.hide(); // we draw it on the canvas ourselves
  introVideo.elt.addEventListener("error", () => { videoFailed = true; });
  introVideo.elt.addEventListener("ended", startLevel1);
@@ -348,6 +348,17 @@ function startLevel(n) {
   enemyManager.spawnForRoom(dungeon, player);
   consumableManager.spawnForRoom(dungeon, player);
   spellManager.clear();
+  updateRoomLock();
+}
+
+// Doors are shut while any enemy in the room is alive. Once they are all dead
+// the room is marked cleared, so its enemies never respawn when you come back.
+function updateRoomLock() {
+  const hasEnemies = enemyManager.hasLivingEnemies();
+  dungeon.setLocked(hasEnemies);
+  if (!hasEnemies && !dungeon.isCurrentRoomCleared()) {
+    dungeon.markCurrentRoomCleared();
+  }
 }
 
 function movePlayer(){
@@ -355,6 +366,8 @@ function movePlayer(){
     player.draw();
     return;
   }
+
+  updateRoomLock();   // lock/unlock doors before moving, so they block this frame
 
   if(keyIsDown(UP_ARROW)){
       player.moveUp(dungeon.getFilledSquares());
@@ -373,15 +386,16 @@ function movePlayer(){
     player.updateSwing(enemyManager.getLivingEnemies());
   const cx = player.getXPos() + 25;
   const cy = player.getYPos() + 25;
-  const door = dungeon.getDoorAt(cx, cy);
+  const door = dungeon.isLocked() ? null : dungeon.getDoorAt(cx, cy);
   if (door){
     dungeon = level.moveThrough(door);   // same room object every time you come back
     player.setPosition(ROOM_SPAWN[door].x, ROOM_SPAWN[door].y);
     enemyManager.spawnForRoom(dungeon, player);
     consumableManager.spawnForRoom(dungeon, player, ROOM_SPAWN[door]);
     spellManager.clear();
+    updateRoomLock();
   }
-  else if (dungeon.isAtExitDoor(cx, cy)){
+  else if (!dungeon.isLocked() && dungeon.isAtExitDoor(cx, cy)){
     startLevel(levelNum + 1);            // brand new layout for the next level
   }
   player.draw();

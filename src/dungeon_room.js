@@ -40,6 +40,9 @@ class DungeonRoom {
     this.type = type;     // "start" | "hub" | "deadend" | "exit"
     this.exitDir = exitDir; // wall holding the purple exit door (exit room only)
     this.cleared = false;   // set once every enemy in the room is dead
+    this.locked = false;    // true while enemies are alive: doors become solid
+    this.door_squares = [];
+    this.locked_squares = [];
     this.map = [];
     this.all_filled_squares = [];
     this.generate();
@@ -86,6 +89,17 @@ class DungeonRoom {
         }
       }
     }
+
+    // door tiles (regular + purple exit) that turn solid while the room is locked
+    this.door_squares = [];
+    for (let i = 0; i < ROOM_ROWS; i++) {
+      for (let j = 0; j < ROOM_COLS; j++) {
+        if (this.map[i][j] === 3 || this.map[i][j] === 5) {
+          this.door_squares.push(new Rectangle(j * ROOM_TILE, i * ROOM_TILE, ROOM_TILE, ROOM_TILE));
+        }
+      }
+    }
+    this.locked_squares = this.all_filled_squares.concat(this.door_squares);
   }
 
   drawDungeon() {
@@ -103,18 +117,24 @@ class DungeonRoom {
     for (const dir in this.doors) {
       if (this.doors[dir]) {
         const d = roomDoorTile(dir);
+        fill(this.locked ? color(90, 20, 20) : color("brown"));   // dark red = locked
         rect(d.col * ROOM_TILE, d.row * ROOM_TILE, ROOM_TILE, ROOM_TILE);
       }
     }
     if (this.exitDir) {
       const d = roomDoorTile(this.exitDir);
-      fill(150, 80, 220);
+      fill(this.locked ? color(70, 40, 100) : color(150, 80, 220));
       rect(d.col * ROOM_TILE, d.row * ROOM_TILE, ROOM_TILE, ROOM_TILE);
     }
     pop();
   }
 
-  getFilledSquares() { return this.all_filled_squares; }
+  // walls, plus the doors while the room is locked
+  getFilledSquares() { return this.locked ? this.locked_squares : this.all_filled_squares; }
+
+  // locked = doors are closed (enemies still alive)
+  setLocked(value) { this.locked = Boolean(value); }
+  isLocked() { return this.locked; }
 
   // EnemyManager asks this before spawning, so a cleared room stays empty
   isCurrentRoomCleared() { return this.cleared; }
