@@ -90,3 +90,35 @@ describe("ConsumableManager", function () {
     expect(manager.activeConsumption).toBeNull();
   });
 });
+
+describe("Inventory consumables", function () {
+  let originalManager;
+
+  beforeEach(function () {
+    originalManager = consumableManager;
+    consumableManager = new ConsumableManager();
+  });
+
+  afterEach(function () {
+    consumableManager = originalManager;
+  });
+
+  it("shows picked-up items and hides them once consumed", function () {
+    expect(getInventoryConsumables()).toEqual([]);
+    const row = inventoryItemBounds(0);
+    expect(inventoryItemAt(row.x + 5, row.y + 5)).toBeUndefined();
+
+    consumableManager.inventory.trailMix = 1;
+    expect(getInventoryConsumables()).toEqual([CONSUMABLE_TYPES[0]]);
+    expect(inventoryItemAt(row.x + 5, row.y + 5)).toBe(CONSUMABLE_TYPES[0]);
+
+    expect(consumableManager.startConsuming("trailMix")).toBeTrue();
+    const player = { heal: function () {} };
+    for (let frame = 0; frame < 60; frame++) {
+      consumableManager.update(player);
+    }
+
+    expect(getInventoryConsumables()).toEqual([]);
+    expect(inventoryItemAt(row.x + 5, row.y + 5)).toBeUndefined();
+  });
+});

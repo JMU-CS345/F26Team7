@@ -17,7 +17,7 @@ const CONFIG = {
     menuBackground: "assets/menu_background.png", // 960x540
     playButton:     "assets/play_button.png",     // optional
     playButtonHover:"assets/play_button_hover.png", // optional
-    introVideo:     "assets/gui/intro.mp4",
+    introVideo:     "assets/gui/intro_vid.mp4",
     level1Background: "assets/level1_background.png", // optional
     playerFrame1: "assets/player_1.png", // optional; walking frame 1
     playerFrame2: "assets/player_2.png", // optional walking frame 2
@@ -84,11 +84,17 @@ const CHARACTER_SELECT_SCENE = 4;
 var selectedCharacter = 0;
 let enemyManager;
 let spellManager;
+let consumableManager;
+let meleeWeaponImage;
+let inventoryOpen = false;
+let inventoryProgress = 0;
+let inventorySelection = { kind: "weapon", id: "melee" };
 let level;          // current DungeonLevel (grid of rooms)
 let dungeon;        // the room the player is standing in
 let levelNum = 1;
 const PROJECTILE_KEY = "2";   // fireball / icicle / rock
 const WALL_KEY = "3";         // fire wall / ice wall / tree wall
+const MELEE_KEY = "1";
 function setup() {
   scene_num = 0; // game has not begun yet.
   start_pic = loadImage ('assets/gui/menu_background.png'); //menu image
@@ -98,7 +104,7 @@ function setup() {
   /*
     INTRO VIDEO
   */
- introVideo = createVideo("assets/gui/intro.mp4");
+ introVideo = createVideo("assets/gui/intro_vid.mp4");
  introVideo.hide(); // we draw it on the canvas ourselves
  introVideo.elt.addEventListener("error", () => { videoFailed = true; });
  introVideo.elt.addEventListener("ended", startLevel1);
@@ -140,7 +146,15 @@ function setup() {
   enemyManager = new EnemyManager();
   loadElementAssets();
   spellManager = new SpellManager();
-  
+  consumableManager = new ConsumableManager();
+  loadConsumableAssets();
+  meleeWeaponImage = loadImage("assets/player_actions/Mage_front_attack1.png");
+  player.setAttackFrames({
+    left:  [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")],
+    right: [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")],
+    down:  [loadImage("assets/player_actions/Mage_front_attack1.png"), loadImage("assets/player_actions/Mage_front_attack2.png")],
+    up:    [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")]
+  });
 }
 
 function windowResized() {
@@ -332,6 +346,7 @@ function startLevel(n) {
   dungeon = level.currentRoom();
   player.setPosition(500, 300);
   enemyManager.spawnForRoom(dungeon, player);
+  consumableManager.spawnForRoom(dungeon, player);
   spellManager.clear();
 }
 
@@ -363,6 +378,7 @@ function movePlayer(){
     dungeon = level.moveThrough(door);   // same room object every time you come back
     player.setPosition(ROOM_SPAWN[door].x, ROOM_SPAWN[door].y);
     enemyManager.spawnForRoom(dungeon, player);
+    consumableManager.spawnForRoom(dungeon, player, ROOM_SPAWN[door]);
     spellManager.clear();
   }
   else if (dungeon.isAtExitDoor(cx, cy)){
@@ -372,6 +388,7 @@ function movePlayer(){
 }
 
 function drawCooldownCircle(x, y, radius, remaining, total) {
+  push();
   const progress = total > 0 ? 1 - remaining / total : 1;
   noFill();
   stroke(70, 70, 85);
@@ -386,6 +403,7 @@ function drawCooldownCircle(x, y, radius, remaining, total) {
     textSize(11);
     text(`${(remaining / 60).toFixed(1)}s`, x, y);
   }
+  pop();
 }
 
 function drawAbilityHud() {
@@ -404,13 +422,9 @@ function drawAbilityHud() {
   noStroke();
   fill(20, 16, 40, 220);
   rect(panelX, panelY, panelWidth, panelHeight, 10);
-  textAlign(LEFT, CENTER);
-  fill(255);
-  textSize(12);
-  text("Abilities", panelX + 10, panelY + 12);
 
   abilities.forEach((ability, index) => {
-    const x = panelX + 18 + index * 125;
+    const x = panelX + 68 + index * 125;
     const y = panelY + 45;
     if (ability.config.img) image(ability.config.img, x - 18, y - 18, 36, 36);
     drawCooldownCircle(x, y, 22, ability.remaining, ability.config.cooldown);
@@ -423,6 +437,613 @@ function drawAbilityHud() {
   pop();
 }
 
+function getSatchelLayout() {
+  const scale = Math.min(width / 960, height / 540);
+  const shell = {
+    x: (width - 920 * scale) / 2,
+    y: (height - 500 * scale) / 2,
+    width: 920 * scale,
+    height: 500 * scale
+  };
+  return {
+    scale,
+    shell,
+    weapons: {
+      x: shell.x + 18 * scale,
+      y: shell.y + 78 * scale,
+      width: 176 * scale,
+      height: 244 * scale
+    },
+    consumables: {
+      x: shell.x + 208 * scale,
+      y: shell.y + 78 * scale,
+      width: 420 * scale,
+      height: 244 * scale
+    },
+    abilities: {
+      x: shell.x + 642 * scale,
+      y: shell.y + 78 * scale,
+      width: 260 * scale,
+      height: 244 * scale
+    },
+    details: {
+      x: shell.x + 18 * scale,
+      y: shell.y + 344 * scale,
+      width: 884 * scale,
+      height: 138 * scale
+    }
+  };
+}
+
+function inventoryItemBounds(index, layout = getSatchelLayout()) {
+  const scale = layout.scale;
+  const slotWidth = 122 * scale;
+  const gap = 10 * scale;
+  const totalWidth = slotWidth * 3 + gap * 2;
+  return {
+    x: layout.consumables.x + (layout.consumables.width - totalWidth) / 2 +
+      index * (slotWidth + gap),
+    y: layout.consumables.y + 72 * scale,
+    width: slotWidth,
+    height: 154 * scale
+  };
+}
+
+function getInventoryConsumables() {
+  return CONSUMABLE_TYPES.filter(type => consumableManager.getCount(type.id) > 0);
+}
+
+function inventoryItemAt(x, y) {
+  return getInventoryConsumables().find((type, index) => {
+    const slot = inventoryItemBounds(index);
+    return x >= slot.x && x <= slot.x + slot.width &&
+      y >= slot.y && y <= slot.y + slot.height;
+  });
+}
+
+function getAbilitySlots() {
+  const element = ELEMENTS[selectedCharacter];
+  return [
+    {
+      kind: "ability",
+      id: "projectile",
+      name: element.projectile.name,
+      image: element.projectile.img,
+      key: PROJECTILE_KEY,
+      config: element.projectile,
+      remaining: spellManager.projectileCooldown
+    },
+    {
+      kind: "ability",
+      id: "wall",
+      name: element.wall.name,
+      image: element.wall.img,
+      key: WALL_KEY,
+      config: element.wall,
+      remaining: spellManager.wallCooldown
+    }
+  ];
+}
+
+function getSelectedInventoryItem() {
+  if (inventorySelection.kind === "weapon") {
+    return {
+      kind: "weapon",
+      id: "melee",
+      name: "Melee",
+      image: meleeWeaponImage,
+      description: `Equipped melee attack. ${MELEE.damage} damage, ${MELEE.reach}px reach.`,
+      action: "EQUIPPED",
+      disabled: true
+    };
+  }
+
+  if (inventorySelection.kind === "consumable") {
+    const type = CONSUMABLE_TYPES.find(item => item.id === inventorySelection.id);
+    if (!type || consumableManager.getCount(type.id) === 0) return null;
+    return {
+      kind: "consumable",
+      id: type.id,
+      name: type.name,
+      image: type.image,
+      description: `Restores ${type.healing} health after ${type.consumeFrames / 60} seconds. Press ${type.key}.`,
+      action: consumableManager.activeConsumption ? "IN USE" : "USE ITEM",
+      disabled: Boolean(consumableManager.activeConsumption)
+    };
+  }
+
+  if (inventorySelection.kind === "ability") {
+    const ability = getAbilitySlots().find(item => item.id === inventorySelection.id);
+    if (!ability) return null;
+    const cooldown = ability.config.cooldown / 60;
+    return {
+      ...ability,
+      description: `${ability.config.damage} damage. ${cooldown.toFixed(1)} second cooldown.`,
+      action: ability.remaining > 0
+        ? `COOLDOWN ${(ability.remaining / 60).toFixed(1)}s`
+        : "CAST",
+      disabled: ability.remaining > 0
+    };
+  }
+  return null;
+}
+
+function ensureInventorySelection() {
+  if (inventorySelection.kind === "consumable" &&
+    consumableManager.getCount(inventorySelection.id) === 0) {
+    inventorySelection = { kind: "weapon", id: "melee" };
+  }
+}
+
+function containsPoint(bounds, x, y) {
+  return x >= bounds.x && x <= bounds.x + bounds.width &&
+    y >= bounds.y && y <= bounds.y + bounds.height;
+}
+
+function satchelCloseBounds(layout = getSatchelLayout()) {
+  const size = 36 * layout.scale;
+  return {
+    x: layout.shell.x + layout.shell.width - 52 * layout.scale,
+    y: layout.shell.y + 14 * layout.scale,
+    width: size,
+    height: size
+  };
+}
+
+function satchelActionBounds(layout = getSatchelLayout()) {
+  return {
+    x: layout.details.x + layout.details.width - 152 * layout.scale,
+    y: layout.details.y + layout.details.height - 54 * layout.scale,
+    width: 132 * layout.scale,
+    height: 38 * layout.scale
+  };
+}
+
+function satchelInteractiveAt(x, y, layout = getSatchelLayout()) {
+  if (containsPoint(satchelCloseBounds(layout), x, y) ||
+    containsPoint(weaponSlotBounds(layout), x, y) ||
+    inventoryItemAt(x, y) ||
+    getAbilitySlots().some((item, index) =>
+      containsPoint(abilitySlotBounds(index, layout), x, y))) {
+    return true;
+  }
+  const selected = getSelectedInventoryItem();
+  return Boolean(selected && !selected.disabled &&
+    containsPoint(satchelActionBounds(layout), x, y));
+}
+
+function satchelToggleBounds() {
+  const scale = Math.min(width / 960, height / 540);
+  return { x: 16 * scale, y: 16 * scale, width: 138 * scale, height: 38 * scale };
+}
+
+function drawSatchelPanel(bounds, scale, selected = false) {
+  const pulse = 0.5 + 0.5 * Math.sin(frameCount * 0.08);
+  push();
+  rectMode(CORNER);
+  stroke(selected
+    ? color(255, 222, 138, 180 + pulse * 75)
+    : color(147, 111, 54));
+  strokeWeight((selected ? 1.6 + pulse * 0.5 : 1) * scale);
+  fill(15, 11, 28, 248 * inventoryProgress);
+  rect(bounds.x, bounds.y, bounds.width, bounds.height, 8 * scale);
+  noFill();
+  stroke(205, 166, 87, 100 * inventoryProgress);
+  strokeWeight(scale);
+  rect(bounds.x + 4 * scale, bounds.y + 4 * scale,
+    bounds.width - 8 * scale, bounds.height - 8 * scale, 6 * scale);
+  pop();
+}
+
+function drawSatchelCorners(bounds, scale) {
+  const length = 20 * scale;
+  const inset = 8 * scale;
+  push();
+  stroke(244, 207, 123, 225 * inventoryProgress);
+  strokeWeight(2 * scale);
+  line(bounds.x + inset, bounds.y + inset, bounds.x + inset + length, bounds.y + inset);
+  line(bounds.x + inset, bounds.y + inset, bounds.x + inset, bounds.y + inset + length);
+  line(bounds.x + bounds.width - inset, bounds.y + inset,
+    bounds.x + bounds.width - inset - length, bounds.y + inset);
+  line(bounds.x + bounds.width - inset, bounds.y + inset,
+    bounds.x + bounds.width - inset, bounds.y + inset + length);
+  line(bounds.x + inset, bounds.y + bounds.height - inset,
+    bounds.x + inset + length, bounds.y + bounds.height - inset);
+  line(bounds.x + inset, bounds.y + bounds.height - inset,
+    bounds.x + inset, bounds.y + bounds.height - inset - length);
+  line(bounds.x + bounds.width - inset, bounds.y + bounds.height - inset,
+    bounds.x + bounds.width - inset - length, bounds.y + bounds.height - inset);
+  line(bounds.x + bounds.width - inset, bounds.y + bounds.height - inset,
+    bounds.x + bounds.width - inset, bounds.y + bounds.height - inset - length);
+  pop();
+}
+
+function drawSatchelParticles(layout) {
+  const { shell, scale } = layout;
+  push();
+  noStroke();
+  for (let i = 0; i < 16; i++) {
+    const t = ((frameCount * 0.18 + i * 31) % 400) / 400;
+    const side = i % 4;
+    let x = shell.x;
+    let y = shell.y;
+    if (side === 0) { x += (24 + t * 872) * scale; y += 14 * scale; }
+    else if (side === 1) { x += 906 * scale; y += (24 + t * 452) * scale; }
+    else if (side === 2) { x += (24 + t * 872) * scale; y += 486 * scale; }
+    else { x += 14 * scale; y += (24 + t * 452) * scale; }
+    fill(235, 203, 125, (65 + 45 * Math.sin(frameCount * 0.04 + i)) * inventoryProgress);
+    circle(x, y, (1.5 + (i % 3)) * scale);
+  }
+  pop();
+}
+
+function drawContainedImage(img, x, y, maxWidth, maxHeight) {
+  if (!img || !img.width || !img.height) return;
+  const imageScale = Math.min(maxWidth / img.width, maxHeight / img.height);
+  push();
+  imageMode(CENTER);
+  image(img, x + maxWidth / 2, y + maxHeight / 2,
+    img.width * imageScale, img.height * imageScale);
+  pop();
+}
+
+function drawSatchelHeader(layout) {
+  const { shell, scale } = layout;
+  push();
+  noStroke();
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(23 * scale);
+  fill(248, 222, 161, 255 * inventoryProgress);
+  text("THE ARCANE SATCHEL", shell.x + 28 * scale, shell.y + 38 * scale);
+  textStyle(NORMAL);
+  textSize(10 * scale);
+  fill(183, 162, 124, 230 * inventoryProgress);
+  text("INVENTORY", shell.x + 30 * scale, shell.y + 59 * scale);
+
+  const close = satchelCloseBounds(layout);
+  const hovered = containsPoint(close, mouseX, mouseY);
+  rectMode(CORNER);
+  stroke(hovered ? color(255, 220, 135) : color(158, 120, 62));
+  strokeWeight(scale);
+  fill(hovered ? color(79, 45, 59, 250 * inventoryProgress) :
+    color(35, 25, 43, 250 * inventoryProgress));
+  rect(close.x, close.y, close.width, close.height, 6 * scale);
+  noStroke();
+  fill(255, 227, 177, 255 * inventoryProgress);
+  textAlign(CENTER, CENTER);
+  textSize(18 * scale);
+  text("X", close.x + close.width / 2, close.y + close.height / 2);
+  pop();
+}
+
+function drawSatchelConsumables(layout) {
+  const { consumables: panel, scale } = layout;
+  drawSatchelPanel(panel, scale);
+  noStroke();
+  fill(229, 198, 126, 255 * inventoryProgress);
+  textAlign(LEFT, CENTER);
+  textSize(10 * scale);
+  text("KEYBINDS", panel.x + 14 * scale, panel.y + 16 * scale);
+  fill(197, 184, 159, 255 * inventoryProgress);
+  textSize(9 * scale);
+  text("I / ESC Close  |  Arrows Move", panel.x + 14 * scale, panel.y + 31 * scale);
+  text("2 Projectile  |  3 Wall  |  4-6 Consumables",
+    panel.x + 14 * scale, panel.y + 44 * scale);
+  fill(229, 198, 126, 255 * inventoryProgress);
+  textSize(10 * scale);
+  text("CONSUMABLES", panel.x + 14 * scale, panel.y + 60 * scale);
+
+  const items = getInventoryConsumables();
+  if (items.length === 0) {
+    fill(152, 143, 163, 230 * inventoryProgress);
+    textAlign(CENTER, CENTER);
+    textSize(12 * scale);
+    text("Your satchel is empty", panel.x + panel.width / 2,
+      panel.y + panel.height / 2 + 24 * scale);
+    return;
+  }
+
+  items.forEach((type, index) => {
+    const slot = inventoryItemBounds(index, layout);
+    const selected = inventorySelection.kind === "consumable" &&
+      inventorySelection.id === type.id;
+    const hovered = containsPoint(slot, mouseX, mouseY);
+    drawSatchelPanel(slot, scale, selected || hovered);
+    drawContainedImage(type.image, slot.x + 31 * scale, slot.y + 9 * scale,
+      60 * scale, 60 * scale);
+    noStroke();
+    fill(240, 231, 211, 255 * inventoryProgress);
+    textAlign(CENTER, CENTER);
+    textSize(11 * scale);
+    text(type.name, slot.x + slot.width / 2, slot.y + 96 * scale);
+
+    const badgeWidth = 56 * scale;
+    const badgeX = slot.x + (slot.width - badgeWidth) / 2;
+    const badgeY = slot.y + 120 * scale;
+    noStroke();
+    fill(83, 60, 33, 240 * inventoryProgress);
+    rect(badgeX, badgeY, badgeWidth, 22 * scale, 7 * scale);
+    fill(255, 224, 153, 255 * inventoryProgress);
+    textSize(11 * scale);
+    text(`x ${consumableManager.getCount(type.id)}`,
+      slot.x + slot.width / 2, badgeY + 11 * scale);
+  });
+}
+
+function weaponSlotBounds(layout) {
+  const panel = layout.weapons;
+  const scale = layout.scale;
+  return {
+    x: panel.x + 12 * scale,
+    y: panel.y + 48 * scale,
+    width: panel.width - 24 * scale,
+    height: 178 * scale
+  };
+}
+
+function abilitySlotBounds(index, layout) {
+  const panel = layout.abilities;
+  const scale = layout.scale;
+  return {
+    x: panel.x + 12 * scale,
+    y: panel.y + (48 + index * 92) * scale,
+    width: panel.width - 24 * scale,
+    height: 82 * scale
+  };
+}
+
+function drawSatchelWeapons(layout) {
+  const { weapons: panel, scale } = layout;
+  drawSatchelPanel(panel, scale);
+  noStroke();
+  fill(229, 198, 126, 255 * inventoryProgress);
+  textAlign(LEFT, CENTER);
+  textSize(13 * scale);
+  text("WEAPONS", panel.x + 14 * scale, panel.y + 24 * scale);
+
+  const slot = weaponSlotBounds(layout);
+  drawSatchelPanel(slot, scale, true);
+  drawContainedImage(meleeWeaponImage, slot.x + 37 * scale, slot.y + 10 * scale,
+    78 * scale, 95 * scale);
+  noStroke();
+  fill(244, 231, 204, 255 * inventoryProgress);
+  textAlign(CENTER, CENTER);
+  textSize(12 * scale);
+  text("Melee", slot.x + slot.width / 2, slot.y + 119 * scale);
+
+  const badgeWidth = 86 * scale;
+  noStroke();
+  fill(105, 78, 35, 245 * inventoryProgress);
+  rect(slot.x + (slot.width - badgeWidth) / 2, slot.y + 144 * scale,
+    badgeWidth, 22 * scale, 7 * scale);
+  fill(255, 226, 151, 255 * inventoryProgress);
+  textSize(9 * scale);
+  text("EQUIPPED", slot.x + slot.width / 2, slot.y + 155 * scale);
+}
+
+function drawSatchelAbilities(layout) {
+  const { abilities: panel, scale } = layout;
+  drawSatchelPanel(panel, scale);
+  noStroke();
+  fill(229, 198, 126, 255 * inventoryProgress);
+  textAlign(LEFT, CENTER);
+  textSize(13 * scale);
+  text("ABILITIES", panel.x + 14 * scale, panel.y + 24 * scale);
+
+  getAbilitySlots().forEach((ability, index) => {
+    const slot = abilitySlotBounds(index, layout);
+    const selected = inventorySelection.kind === "ability" &&
+      inventorySelection.id === ability.id;
+    const hovered = containsPoint(slot, mouseX, mouseY);
+    drawSatchelPanel(slot, scale, selected || hovered);
+    const iconX = slot.x + 8 * scale;
+    const iconY = slot.y + 8 * scale;
+    drawContainedImage(ability.image, iconX, iconY, 48 * scale, 48 * scale);
+    drawCooldownCircle(iconX + 24 * scale, iconY + 24 * scale,
+      27 * scale, ability.remaining, ability.config.cooldown);
+
+    fill(240, 231, 211, 255 * inventoryProgress);
+    textAlign(LEFT, CENTER);
+    textSize(11 * scale);
+    text(ability.name, slot.x + 64 * scale, slot.y + 28 * scale);
+    fill(197, 178, 142, 255 * inventoryProgress);
+    textSize(9 * scale);
+    text(`KEY ${ability.key}`, slot.x + 64 * scale, slot.y + 53 * scale);
+  });
+}
+
+function drawSatchelDetails(layout) {
+  const { details, scale } = layout;
+  drawSatchelPanel(details, scale);
+  noStroke();
+  ensureInventorySelection();
+  const selected = getSelectedInventoryItem();
+  if (!selected) return;
+
+  fill(255, 224, 158, 255 * inventoryProgress);
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(17 * scale);
+  drawContainedImage(selected.image, details.x + 18 * scale, details.y + 36 * scale,
+    54 * scale, 54 * scale);
+  text(selected.name.toUpperCase(), details.x + 88 * scale, details.y + 34 * scale);
+  textStyle(NORMAL);
+  fill(204, 194, 177, 255 * inventoryProgress);
+  textSize(11 * scale);
+  text(selected.description, details.x + 88 * scale, details.y + 66 * scale);
+
+  const action = satchelActionBounds(layout);
+  const hovered = containsPoint(action, mouseX, mouseY);
+  const active = !selected.disabled;
+  rectMode(CORNER);
+  stroke(active && hovered ? color(255, 232, 161) : color(167, 127, 62));
+  strokeWeight(scale);
+  fill(active
+    ? (hovered ? color(111, 76, 35, 255 * inventoryProgress) : color(76, 52, 31, 255 * inventoryProgress))
+    : color(38, 34, 41, 230 * inventoryProgress));
+  rect(action.x, action.y, action.width, action.height, 7 * scale);
+  noStroke();
+  fill(active ? color(255, 225, 160, 255 * inventoryProgress) :
+    color(148, 139, 128, 220 * inventoryProgress));
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(10 * scale);
+  text(selected.action, action.x + action.width / 2, action.y + action.height / 2);
+  textStyle(NORMAL);
+}
+
+function drawArcaneSatchel() {
+  const layout = getSatchelLayout();
+  const { shell, scale } = layout;
+  push();
+  rectMode(CORNER);
+  noStroke();
+  fill(4, 3, 12, 190 * inventoryProgress);
+  rect(0, 0, width, height);
+
+  rectMode(CORNER);
+  stroke(133, 95, 43, 245 * inventoryProgress);
+  strokeWeight(2 * scale);
+  fill(10, 8, 21, 250 * inventoryProgress);
+  rect(shell.x, shell.y, shell.width, shell.height, 12 * scale);
+  noFill();
+  stroke(224, 185, 103, 140 * inventoryProgress);
+  strokeWeight(scale);
+  rect(shell.x + 5 * scale, shell.y + 5 * scale,
+    shell.width - 10 * scale, shell.height - 10 * scale, 9 * scale);
+  drawSatchelCorners(shell, scale);
+  drawSatchelParticles(layout);
+  drawSatchelHeader(layout);
+  drawSatchelWeapons(layout);
+  drawSatchelConsumables(layout);
+  drawSatchelAbilities(layout);
+  drawSatchelDetails(layout);
+  ensureInventorySelection();
+  cursor(satchelInteractiveAt(mouseX, mouseY, layout) ? HAND : ARROW);
+  pop();
+}
+
+function updateInventoryAnimation() {
+  const target = inventoryOpen ? 1 : 0;
+  inventoryProgress += (target - inventoryProgress) * 0.22;
+  if (Math.abs(target - inventoryProgress) < 0.005) inventoryProgress = target;
+}
+
+function drawSatchelToggleButton() {
+  const bounds = satchelToggleBounds();
+  const scale = Math.min(width / 960, height / 540);
+  const hovered = containsPoint(bounds, mouseX, mouseY);
+  push();
+  rectMode(CORNER);
+  stroke(hovered ? color(255, 223, 139) : color(171, 130, 63));
+  strokeWeight(scale);
+  fill(hovered ? color(72, 48, 37, 245) : color(21, 15, 33, 225));
+  rect(bounds.x, bounds.y, bounds.width, bounds.height, 7 * scale);
+  noStroke();
+  fill(248, 221, 165);
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(11 * scale);
+  text("SATCHEL  [I]", bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2);
+  cursor(hovered ? HAND : ARROW);
+  pop();
+}
+
+function useSelectedInventoryItem() {
+  const selected = getSelectedInventoryItem();
+  if (!selected || selected.disabled) return false;
+
+  if (selected.kind === "consumable") {
+    if (!consumableManager.startConsuming(selected.id)) return false;
+  } else if (selected.id === "projectile") {
+    spellManager.castProjectile(player, ELEMENTS[selectedCharacter].projectile);
+  } else if (selected.id === "wall") {
+    spellManager.castWall(player, ELEMENTS[selectedCharacter].wall,
+      dungeon.getFilledSquares());
+  } else {
+    return false;
+  }
+  inventoryOpen = false;
+  return true;
+}
+
+function handleSatchelMousePressed(x, y) {
+  const layout = getSatchelLayout();
+  if (containsPoint(satchelCloseBounds(layout), x, y)) {
+    inventoryOpen = false;
+    return;
+  }
+  if (containsPoint(satchelActionBounds(layout), x, y)) {
+    useSelectedInventoryItem();
+    return;
+  }
+
+  const weapon = weaponSlotBounds(layout);
+  if (containsPoint(weapon, x, y)) {
+    inventorySelection = { kind: "weapon", id: "melee" };
+    return;
+  }
+  const consumable = inventoryItemAt(x, y);
+  if (consumable) {
+    inventorySelection = { kind: "consumable", id: consumable.id };
+    return;
+  }
+  const ability = getAbilitySlots().find((item, index) =>
+    containsPoint(abilitySlotBounds(index, layout), x, y));
+  if (ability) {
+    inventorySelection = { kind: "ability", id: ability.id };
+    return;
+  }
+  if (!containsPoint(layout.shell, x, y)) inventoryOpen = false;
+}
+
+function drawConsumablePickups() {
+  for (const pickup of consumableManager.pickups) {
+    drawContainedImage(pickup.type.image, pickup.x + 5, pickup.y + 5, 40, 40);
+  }
+}
+
+function drawConsumptionProgress() {
+  const consumption = consumableManager.activeConsumption;
+  if (!consumption) return;
+
+  const radius = 32;
+  const centerX = constrain(player.getXPos() + 25, radius + 2, 1000 - radius - 2);
+  const centerY = constrain(player.getYPos() + 25, radius + 2, 600 - radius - 2);
+  const progress = constrain(
+    1 - consumption.remaining / consumption.total, 0, 1
+  );
+  const iconY = Math.max(2, centerY - 66);
+
+  push();
+  noFill();
+  stroke(12, 9, 20, 220);
+  strokeWeight(7);
+  circle(centerX, centerY, radius * 2);
+  stroke(130, 94, 44, 230);
+  strokeWeight(4);
+  arc(centerX, centerY, radius * 2, radius * 2, -HALF_PI,
+    -HALF_PI + TWO_PI * progress);
+  stroke(255, 216, 126);
+  strokeWeight(2);
+  strokeCap(ROUND);
+  arc(centerX, centerY, radius * 2, radius * 2, -HALF_PI,
+    -HALF_PI + TWO_PI * progress);
+  pop();
+
+  drawContainedImage(consumption.type.image, centerX - 9, iconY, 18, 18);
+  push();
+  noStroke();
+  fill(255, 225, 160);
+  textAlign(CENTER, CENTER);
+  textSize(10);
+  text(`${(consumption.remaining / 60).toFixed(1)}s`, centerX,
+    Math.max(20, centerY - 40));
+  pop();
+}
+
 function level1() {
   clear();
   background(0);
@@ -430,15 +1051,31 @@ function level1() {
     startLevel(levelNum);
     not_generated = false;
   }
+  updateInventoryAnimation();
   push();
   scale(width / 1000, height / 600);
   dungeon.drawDungeon();
+  drawConsumablePickups();
   if (player.isDead()) {
+    inventoryOpen = false;
+    inventoryProgress = 0;
     scene_num = 3;
     pop();
     return;
   }
+
+  if (inventoryProgress > 0) {
+    player.draw();
+    enemyManager.draw();
+    spellManager.draw();
+    pop();
+    drawArcaneSatchel();
+    return;
+  }
+
   movePlayer();
+  consumableManager.update(player);
+  drawConsumptionProgress();
   const dungeonWalls = dungeon.getFilledSquares();
   const spellWalls = spellManager.getBlockingTiles();
   enemyManager.update(dungeonWalls.concat(spellWalls), player);
@@ -448,6 +1085,7 @@ function level1() {
   spellManager.draw();
   pop();
   drawAbilityHud();
+  drawSatchelToggleButton();
 }
 
 function deathButtonBounds(index) {
@@ -610,12 +1248,17 @@ function restartGame() {
   player.y = height / 2 - 25;
   player.current_image = 0;
   player.count = 7;
+  inventoryOpen = false;
+  inventoryProgress = 0;
   not_generated = true;
   scene_num = 2;
 }
 
 function returnToMainMenu() {
   player.resetHealth();
+  consumableManager.clearInventory();
+  inventoryOpen = false;
+  inventoryProgress = 0;
   levelNum = 1;
   not_generated = true;
   selectedCharacter = 0;
@@ -623,10 +1266,43 @@ function returnToMainMenu() {
 }
 
 function keyPressed() {
-  // spells depend on the chosen element (Fire / Ice / Earth)
-  if (scene_num !== 2 || player.isDead()) return;
+  if (scene_num !== 2) return;
+
+  const pressedKey = typeof key === "string" ? key.toLowerCase() : "";
+  if (pressedKey === "i") {
+    if (player.isDead()) return;
+    inventoryOpen = !inventoryOpen;
+    if (inventoryOpen) ensureInventorySelection();
+    return;
+  }
+  if (keyCode === ESCAPE) {
+    inventoryOpen = false;
+    return;
+  }
+
+  if (inventoryOpen || inventoryProgress > 0) {
+    if (!player.isDead()) {
+      const selectedConsumable = CONSUMABLE_TYPES.find(type => type.key === key);
+      if (selectedConsumable &&
+        consumableManager.startConsuming(selectedConsumable.id)) {
+        inventorySelection = { kind: "consumable", id: selectedConsumable.id };
+        inventoryOpen = false;
+      }
+    }
+    return;
+  }
+  if (player.isDead()) return;
+
+  // Spells depend on the chosen element (Fire / Ice / Earth).
+  const consumable = CONSUMABLE_TYPES.find(type => type.key === key);
+  if (consumable) {
+    consumableManager.startConsuming(consumable.id);
+    return;
+  }
   const element = ELEMENTS[selectedCharacter];
-  if (key === PROJECTILE_KEY) {
+  if (key === MELEE_KEY) {
+    player.startSwing();
+  } else if (key === PROJECTILE_KEY) {
     spellManager.castProjectile(player, element.projectile);
   } else if (key === WALL_KEY) {
     spellManager.castWall(player, element.wall, dungeon.getFilledSquares());
@@ -648,5 +1324,18 @@ function mousePressed() {
       }
     }
     if (characterSelectButtonHovered()) startVideo();
+    return;
+  }
+
+  if (scene_num === 2) {
+    if (inventoryOpen) {
+      handleSatchelMousePressed(mouseX, mouseY);
+      return;
+    }
+    if (inventoryProgress > 0 || player.isDead()) return;
+    if (containsPoint(satchelToggleBounds(), mouseX, mouseY)) {
+      inventoryOpen = true;
+      ensureInventorySelection();
+    }
   }
 }
