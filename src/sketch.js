@@ -181,23 +181,7 @@ function draw() {
   }
 }
 
-function loadMainMenu(){
-  clear();
-  background(start_pic);
-  const button = mainMenuPlayButtonBounds();
-  const hovered = mouseX >= button.x && mouseX <= button.x + button.width &&
-    mouseY >= button.y && mouseY <= button.y + button.height;
-  push();
-  rectMode(CORNER);
-  fill(hovered ? color(218, 160, 200) : color("purple"));
-  rect(button.x, button.y, button.width, button.height, 20);
-  textSize(50);
-  textAlign(CENTER, CENTER);
-  fill("white");
-  text("Play", button.x + button.width / 2, button.y + button.height / 2);
-  pop();
-}
-
+// Where the main menu "Play" button sits (same {x, y, width, height} shape as the other buttons).
 function mainMenuPlayButtonBounds() {
   return {
     x: windowWidth / 2.3,
@@ -205,6 +189,37 @@ function mainMenuPlayButtonBounds() {
     width: 200,
     height: 52
   };
+}
+
+function mainMenuPlayButtonHovered() {
+  return containsPoint(mainMenuPlayButtonBounds(), mouseX, mouseY);
+}
+
+// Opens character select. Only called from a fresh mouse press (see mousePressed),
+// so a mouse button that was already held down when the menu appeared does nothing.
+function pressMainMenuPlayButton() {
+  if (!mainMenuPlayButtonHovered()) return false;
+  scene_num = CHARACTER_SELECT_SCENE;
+  return true;
+}
+
+function loadMainMenu(){
+  clear();
+  background(start_pic);
+  const button = mainMenuPlayButtonBounds();
+  // change button's color if hovered over
+  if (mainMenuPlayButtonHovered()) {
+    fill(mouseIsPressed ? color(218, 177, 218) : color(218, 160, 200));
+  } else {
+    fill("purple");
+  }
+  // create the 'play' button
+  rect(button.x, button.y, button.width, button.height, 20);
+  // create text for button, centered inside it
+  textAlign(CENTER, CENTER);
+  textSize(50);
+  fill ("white");
+  text ("Play", button.x + button.width / 2, button.y + button.height / 2);
 }
 
 function startVideo() {
@@ -348,6 +363,17 @@ function startLevel(n) {
   enemyManager.spawnForRoom(dungeon, player);
   consumableManager.spawnForRoom(dungeon, player);
   spellManager.clear();
+  updateRoomLock();
+}
+
+// Doors are shut while any enemy in the room is alive. Once they are all dead
+// the room is marked cleared, so its enemies never respawn when you come back.
+function updateRoomLock() {
+  const hasEnemies = enemyManager.hasLivingEnemies();
+  dungeon.setLocked(hasEnemies);
+  if (!hasEnemies && !dungeon.isCurrentRoomCleared()) {
+    dungeon.markCurrentRoomCleared();
+  }
 }
 
 function movePlayer(){
@@ -355,6 +381,8 @@ function movePlayer(){
     player.draw();
     return;
   }
+
+  updateRoomLock();   // lock/unlock doors before moving, so they block this frame
 
   if(keyIsDown(UP_ARROW)){
       player.moveUp(dungeon.getFilledSquares());
@@ -373,15 +401,16 @@ function movePlayer(){
     player.updateSwing(enemyManager.getLivingEnemies());
   const cx = player.getXPos() + 25;
   const cy = player.getYPos() + 25;
-  const door = dungeon.getDoorAt(cx, cy);
+  const door = dungeon.isLocked() ? null : dungeon.getDoorAt(cx, cy);
   if (door){
     dungeon = level.moveThrough(door);   // same room object every time you come back
     player.setPosition(ROOM_SPAWN[door].x, ROOM_SPAWN[door].y);
     enemyManager.spawnForRoom(dungeon, player);
     consumableManager.spawnForRoom(dungeon, player, ROOM_SPAWN[door]);
     spellManager.clear();
+    updateRoomLock();
   }
-  else if (dungeon.isAtExitDoor(cx, cy)){
+  else if (!dungeon.isLocked() && dungeon.isAtExitDoor(cx, cy)){
     startLevel(levelNum + 1);            // brand new layout for the next level
   }
   player.draw();
@@ -391,15 +420,15 @@ function drawCooldownCircle(x, y, radius, remaining, total) {
   push();
   const progress = total > 0 ? 1 - remaining / total : 1;
   noFill();
-  stroke(105, 78, 42);
+  stroke(70, 70, 85);
   strokeWeight(4);
   circle(x, y, radius * 2);
-  stroke(progress >= 1 ? color(255, 216, 126) : color(205, 166, 87));
+  stroke(progress >= 1 ? color(90, 230, 120) : color(255, 190, 80));
   arc(x, y, radius * 2, radius * 2, -HALF_PI,
     -HALF_PI + TWO_PI * constrain(progress, 0, 1));
   if (remaining > 0) {
     noStroke();
-    fill(248, 222, 161);
+    fill(255);
     textSize(11);
     text(`${(remaining / 60).toFixed(1)}s`, x, y);
   }
@@ -412,43 +441,27 @@ function drawAbilityHud() {
     { key: PROJECTILE_KEY, config: element.projectile, remaining: spellManager.projectileCooldown },
     { key: WALL_KEY, config: element.wall, remaining: spellManager.wallCooldown }
   ];
-  const scale = Math.min(width / 960, height / 540);
-  const panelWidth = 280 * scale;
-  const panelHeight = 104 * scale;
-  const panelX = Math.max(10 * scale, width - panelWidth - 10 * scale);
-  const panelY = 10 * scale;
+  const panelWidth = 280;
+  const panelHeight = 94;
+  const panelX = Math.max(10, width - panelWidth - 10);
+  const panelY = 10;
 
   push();
   rectMode(CORNER);
-  stroke(147, 111, 54);
-  strokeWeight(scale);
-  fill(10, 8, 21, 250);
-  rect(panelX, panelY, panelWidth, panelHeight, 8 * scale);
-  noFill();
-  stroke(205, 166, 87, 100);
-  rect(panelX + 4 * scale, panelY + 4 * scale,
-    panelWidth - 8 * scale, panelHeight - 8 * scale, 6 * scale);
   noStroke();
-  fill(229, 198, 126);
-  textAlign(LEFT, CENTER);
-  textStyle(BOLD);
-  textSize(10 * scale);
-  text("ABILITIES", panelX + 14 * scale, panelY + 16 * scale);
-  textStyle(NORMAL);
+  fill(20, 16, 40, 220);
+  rect(panelX, panelY, panelWidth, panelHeight, 10);
 
   abilities.forEach((ability, index) => {
-    const x = panelX + (68 + index * 125) * scale;
-    const y = panelY + 54 * scale;
-    if (ability.config.img) {
-      image(ability.config.img, x - 18 * scale, y - 18 * scale,
-        36 * scale, 36 * scale);
-    }
-    drawCooldownCircle(x, y, 22 * scale, ability.remaining, ability.config.cooldown);
+    const x = panelX + 68 + index * 125;
+    const y = panelY + 45;
+    if (ability.config.img) image(ability.config.img, x - 18, y - 18, 36, 36);
+    drawCooldownCircle(x, y, 22, ability.remaining, ability.config.cooldown);
     noStroke();
-    fill(248, 222, 161);
+    fill(255);
     textAlign(CENTER, CENTER);
-    textSize(11 * scale);
-    text(ability.key, x, y + 35 * scale);
+    textSize(13);
+    text(ability.key, x, y + 34);
   });
   pop();
 }
@@ -1080,7 +1093,7 @@ function level1() {
     return;
   }
 
-  if (inventoryOpen || inventoryProgress > 0) {
+  if (inventoryProgress > 0) {
     player.draw();
     enemyManager.draw();
     spellManager.draw();
@@ -1090,7 +1103,6 @@ function level1() {
   }
 
   movePlayer();
-  consumableManager.collectNearby(player);
   consumableManager.update(player);
   drawConsumptionProgress();
   const dungeonWalls = dungeon.getFilledSquares();
@@ -1328,11 +1340,7 @@ function keyPressed() {
 
 function mousePressed() {
   if (scene_num === 0) {
-    const button = mainMenuPlayButtonBounds();
-    if (mouseX >= button.x && mouseX <= button.x + button.width &&
-        mouseY >= button.y && mouseY <= button.y + button.height) {
-      scene_num = CHARACTER_SELECT_SCENE;
-    }
+    pressMainMenuPlayButton();
     return;
   }
 
