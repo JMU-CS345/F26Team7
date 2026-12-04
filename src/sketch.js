@@ -215,10 +215,11 @@ function loadMainMenu(){
   }
   // create the 'play' button
   rect(button.x, button.y, button.width, button.height, 20);
-  // create text for button
+  // create text for button, centered inside it
+  textAlign(CENTER, CENTER);
   textSize(50);
   fill ("white");
-  text ("Play", button.x + 50, button.y + 40);
+  text ("Play", button.x + button.width / 2, button.y + button.height / 2);
 }
 
 function startVideo() {
