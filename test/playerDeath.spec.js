@@ -105,7 +105,7 @@ describe("Player health", function () {
   it("faces the pressed direction even when a wall blocks the move", function () {
     const player = makePlayer();
     player.setPosition(100, 100);
-    const wall = new Rectangle(100, 60, 50, 50); // bottom edge (110) sits right on the hitbox top
+    const wall = new Rectangle(100, 100 + HITBOX_INSET - 50, 50, 50);
 
     player.moveUp([wall]);
 
