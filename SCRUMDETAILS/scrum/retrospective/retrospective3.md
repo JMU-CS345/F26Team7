@@ -6,7 +6,7 @@
 
 ## 1. Meeting Details
 
-**Date:** 11/18
+**Date:** 12/4
 
 **Facilitator:** Nate Houseknecht
 
@@ -34,7 +34,7 @@
 
 *Use these to ground the discussion in evidence.*
 
-**Points committed / completed:** 15 / 12
+**Points committed / completed:** 15 / 15
 
 **PRs merged:** 19
 
