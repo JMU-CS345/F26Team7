@@ -1090,6 +1090,7 @@ function level1() {
   }
 
   movePlayer();
+  consumableManager.collectNearby(player);
   consumableManager.update(player);
   drawConsumptionProgress();
   const dungeonWalls = dungeon.getFilledSquares();

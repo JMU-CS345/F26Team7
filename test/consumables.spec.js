@@ -66,25 +66,6 @@ describe("ConsumableManager", function () {
     )).toBeGreaterThanOrEqual(150);
   });
 
-  it("collects a nearby pickup during an update", function () {
-    const map = Array.from({ length: 12 }, () => Array(20).fill(1));
-    map[3][4] = 0;
-    const player = {
-      getXPos: () => 0,
-      getYPos: () => 0
-    };
-
-    manager.spawnForRoom({ map }, player);
-    const pickup = manager.pickups[0];
-    player.getXPos = () => pickup.x;
-    player.getYPos = () => pickup.y;
-
-    manager.update(player);
-
-    expect(manager.getCount(pickup.type.id)).toBe(1);
-    expect(manager.pickups).toEqual([]);
-  });
-
   it("heals only after the item's full consuming time", function () {
     manager.inventory.trailMix = 1;
     const player = { heal: jasmine.createSpy("heal") };

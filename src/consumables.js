@@ -92,7 +92,6 @@ class ConsumableManager {
   }
 
   update(player) {
-    this.collectNearby(player);
     let consumed = false;
     if (this.activeConsumption) {
       this.activeConsumption.remaining -= 1;
