@@ -44,8 +44,8 @@ _
 | Issue # | User story | Estimate | Owner | Done? | Built by |
 |---------|------------|----------|-------|-------|----------|
 |    23    |    Dungeon Environment  |    3    |    Victor   |     yes  |   Victor        |
-|    61     |  Consumable items |    3     |   Z   |   yes    |    Mamadou, Nate      |
-|    60     |       Enemy Creation     |   3      |  Victor     |   yes  |    Victor, Nate       |
+|    12     |  Consumable items |    3     |   Z   |   yes    |    Z      |
+|    11     | Inventory |   3      |  Z  |   yes  |    Victor, Nate       |
 |    3   |  Player Health and Permadeath Loop          |    3      |  Z     |  yes     | Z, Nate          |
 |         |            |          |       |       |           |
 
