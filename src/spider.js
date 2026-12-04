@@ -63,7 +63,7 @@ class Spider extends Enemy {
 
     if (this.state === 'chase') {
       const lunging = dist < this.lungeRange;
-      this.stepToward(dx, dy, dist, lunging ? this.lungeSpeed : this.speed, walls);
+      this.stepTowardPlayer(player, walls, lunging ? this.lungeSpeed : this.speed);
       this.isAttacking = lunging;
       moving = true;
     }
@@ -91,6 +91,75 @@ class Spider extends Enemy {
         this.frameTick = 0;
         this.frameIndex = (this.frameIndex + 1) % this.frames.length;
       }
+    }
+  }
+
+  stepTowardPlayer(player, walls, speed) {
+    const targetX = player.getXPos();
+    const targetY = player.getYPos();
+    const startCol = Math.max(1, Math.min(ROOM_COLS - 2,
+      Math.floor((this.x + this.size / 2) / ROOM_TILE)));
+    const startRow = Math.max(1, Math.min(ROOM_ROWS - 2,
+      Math.floor((this.y + this.size / 2) / ROOM_TILE)));
+    const targetCol = Math.max(1, Math.min(ROOM_COLS - 2,
+      Math.floor((targetX + this.size / 2) / ROOM_TILE)));
+    const targetRow = Math.max(1, Math.min(ROOM_ROWS - 2,
+      Math.floor((targetY + this.size / 2) / ROOM_TILE)));
+
+    if (startCol === targetCol && startRow === targetRow) {
+      this.stepTowardPoint(targetX, targetY, speed, walls);
+      return;
+    }
+
+    const startKey = startRow * ROOM_COLS + startCol;
+    const targetKey = targetRow * ROOM_COLS + targetCol;
+    const parents = new Map([[startKey, null]]);
+    const queue = [startKey];
+    const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+    for (let index = 0; index < queue.length && !parents.has(targetKey); index++) {
+      const currentKey = queue[index];
+      const col = currentKey % ROOM_COLS;
+      const row = Math.floor(currentKey / ROOM_COLS);
+      for (const [dc, dr] of directions) {
+        const nextCol = col + dc;
+        const nextRow = row + dr;
+        const nextKey = nextRow * ROOM_COLS + nextCol;
+        if (nextCol < 1 || nextCol >= ROOM_COLS - 1 ||
+          nextRow < 1 || nextRow >= ROOM_ROWS - 1 ||
+          parents.has(nextKey) ||
+          this.isBlocked(nextCol * ROOM_TILE, nextRow * ROOM_TILE, walls)) {
+          continue;
+        }
+        parents.set(nextKey, currentKey);
+        queue.push(nextKey);
+      }
+    }
+
+    if (!parents.has(targetKey)) return;
+    let nextKey = targetKey;
+    while (parents.get(nextKey) !== startKey) {
+      nextKey = parents.get(nextKey);
+    }
+    const nextCol = nextKey % ROOM_COLS;
+    const nextRow = Math.floor(nextKey / ROOM_COLS);
+    this.stepTowardPoint(nextCol * ROOM_TILE, nextRow * ROOM_TILE, speed, walls);
+  }
+
+  stepTowardPoint(targetX, targetY, speed, walls) {
+    const dx = targetX - this.x;
+    const dy = targetY - this.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance === 0) return;
+
+    const moveDistance = Math.min(speed, distance);
+    const moveX = (dx / distance) * moveDistance;
+    const moveY = (dy / distance) * moveDistance;
+    if (!this.isBlocked(this.x + moveX, this.y, walls)) {
+      this.x += moveX;
+    }
+    if (!this.isBlocked(this.x, this.y + moveY, walls)) {
+      this.y += moveY;
     }
   }
 
