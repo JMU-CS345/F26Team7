@@ -10,6 +10,13 @@
 // To make a NEW enemy, don't edit this file. Copy jerry.js, rename
 // the class, and change the images / speed / damage in its constructor.
 // ============================================================
+// How enemies look while burning / slowed: the sprite is blended `amount` (0-1) of the way
+// toward `color`. Raise amount for a stronger tint, lower it for a subtler one.
+const STATUS_TINTS = {
+  burn: { color: [255, 120, 30], amount: 0.35 },
+  slow: { color: [70, 150, 255], amount: 0.4 }
+};
+
 class Enemy {
   // frames   : array of p5 images used for the walk animation
   // x, y     : top-left position (room coordinates, same as the player)
@@ -34,6 +41,14 @@ class Enemy {
 
     this.frameIndex = 0;
     this.frameTick = 0;
+
+    // status effects from spells (see applyEffect)
+    this.burnTimer = 0;       // frames of burning left
+    this.burnTick = 0;        // frames until the next burn damage
+    this.burnDamage = 0;
+    this.burnTickFrames = 30;
+    this.slowTimer = 0;       // frames of slow left
+    this.slowFactor = 1;      // 1 = normal speed, 0.5 = half speed
 
     // movement direction: dx/dy are each -1, 0, or 1 (only one is non-zero at a time,
     // so enemies move in 4 directions like the player)
@@ -64,8 +79,8 @@ class Enemy {
     }
 
     if (this.dx !== 0 || this.dy !== 0) {
-      const newX = this.x + this.dx * this.speed;
-      const newY = this.y + this.dy * this.speed;
+      const newX = this.x + this.dx * this.speed * this.getSpeedMultiplier();
+      const newY = this.y + this.dy * this.speed * this.getSpeedMultiplier();
       if (this.isBlocked(newX, newY, walls)) {
         this.pickNewDirection();          // hit a wall -> turn somewhere else
       } else {
@@ -100,6 +115,95 @@ class Enemy {
       }
     }
     return false;
+  }
+
+  // ---------- status effects ----------
+  // effect = { type: "burn", duration, damage, tickFrames } or { type: "slow", duration, factor }
+  applyEffect(effect) {
+    if (!effect || this.isDead()) return;
+    if (effect.type === "burn") {
+      this.applyBurn(effect.duration, effect.damage, effect.tickFrames);
+    } else if (effect.type === "slow") {
+      this.applySlow(effect.duration, effect.factor);
+    }
+  }
+
+  // burning does `damage` every `tickFrames` frames for `duration` frames (re-applying refreshes it, it doesn't stack)
+  applyBurn(duration, damage, tickFrames = 30) {
+    if (this.burnTimer <= 0) this.burnTick = tickFrames;
+    this.burnTimer = duration;
+    this.burnDamage = damage;
+    this.burnTickFrames = tickFrames;
+  }
+
+  // slowed enemies move at `factor` of their normal speed for `duration` frames
+  applySlow(duration, factor) {
+    this.slowTimer = duration;
+    this.slowFactor = factor;
+  }
+
+  isBurning() {
+    return this.burnTimer > 0;
+  }
+
+  isSlowed() {
+    return this.slowTimer > 0;
+  }
+
+  getSpeedMultiplier() {
+    return this.isSlowed() ? this.slowFactor : 1;
+  }
+
+  // EnemyManager calls this every frame for living enemies
+  updateStatus() {
+    if (this.burnTimer > 0) {
+      this.burnTimer -= 1;
+      this.burnTick -= 1;
+      if (this.burnTick <= 0) {
+        this.takeDamage(this.burnDamage);
+        this.burnTick = this.burnTickFrames;
+      }
+    }
+    if (this.slowTimer > 0) {
+      this.slowTimer -= 1;
+    }
+  }
+
+  // Returns the image to draw: a slightly orange copy while burning, a slightly blue copy
+  // while slowed, otherwise the image itself. The tinted copies are built ONCE per image
+  // (see getTintedImage) and reused, because p5's tint() recolors every pixel every frame
+  // and made the game lag.
+  getStatusImage(img) {
+    if (this.isBurning()) return Enemy.getTintedImage(img, "burn");
+    if (this.isSlowed()) return Enemy.getTintedImage(img, "slow");
+    return img;
+  }
+
+  // Builds (and caches) a copy of img blended toward the status color. Transparent pixels
+  // stay transparent, so only the enemy itself changes color.
+  static getTintedImage(img, kind) {
+    if (!img || !img.width || img.width <= 1) return img;   // not loaded yet: draw it untinted
+    if (!Enemy.tintCache) Enemy.tintCache = new Map();
+    let perImage = Enemy.tintCache.get(img);
+    if (!perImage) {
+      perImage = {};
+      Enemy.tintCache.set(img, perImage);
+    }
+    if (perImage[kind]) return perImage[kind];
+
+    const target = STATUS_TINTS[kind];
+    const copy = createImage(img.width, img.height);
+    img.loadPixels();
+    copy.loadPixels();
+    for (let i = 0; i < img.pixels.length; i += 4) {
+      copy.pixels[i]     = img.pixels[i]     + (target.color[0] - img.pixels[i])     * target.amount;
+      copy.pixels[i + 1] = img.pixels[i + 1] + (target.color[1] - img.pixels[i + 1]) * target.amount;
+      copy.pixels[i + 2] = img.pixels[i + 2] + (target.color[2] - img.pixels[i + 2]) * target.amount;
+      copy.pixels[i + 3] = img.pixels[i + 3];
+    }
+    copy.updatePixels();
+    perImage[kind] = copy;
+    return copy;
   }
 
   // ---------- taking damage ----------
@@ -158,6 +262,6 @@ class Enemy {
 
   // ---------- drawing ----------
   draw() {
-    image(this.frames[this.frameIndex], this.x, this.y, this.size, this.size);
+    image(this.getStatusImage(this.frames[this.frameIndex]), this.x, this.y, this.size, this.size);
   }
 }

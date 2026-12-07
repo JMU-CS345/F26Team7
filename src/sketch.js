@@ -66,6 +66,8 @@ const CONFIG = {
 // ---------------------------------------------------------------
 // Game state
 // ---------------------------------------------------------------
+const STATE = { MENU: "menu", LEVEL1: "level1" };
+let state = STATE.MENU;
 let level1Initialized = false;
 let player;
 let imgs = {};          // loaded images (null if missing)
@@ -520,7 +522,9 @@ function loadMainMenu(){
 }
 
 function startGame() {
+  // dress the mage in the chosen element's robe and hat
   player.setOutfit(ELEMENTS[selectedCharacter].hatImg, ELEMENTS[selectedCharacter].robeImg);
+  cursor(ARROW);
   startLevel1();
 }
 
