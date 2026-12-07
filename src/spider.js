@@ -56,6 +56,7 @@ class Spider extends Enemy {
     const dy = player.getYPos() - this.y;
     const dist = Math.hypot(dx, dy);
     let moving = false;
+    const slow = this.getSpeedMultiplier();   // < 1 while slowed by ice
 
     if (this.attackFlash > 0) {
       this.attackFlash -= 1;
@@ -63,12 +64,12 @@ class Spider extends Enemy {
 
     if (this.state === 'chase') {
       const lunging = dist < this.lungeRange;
-      this.stepTowardPlayer(player, walls, lunging ? this.lungeSpeed : this.speed);
+      this.stepTowardPlayer(player, walls, (lunging ? this.lungeSpeed : this.speed) * slow);
       this.isAttacking = lunging;
       moving = true;
     }
     else if (this.state === 'retreat') {
-      this.stepToward(-dx, -dy, dist, this.retreatSpeed, walls); // opposite direction
+      this.stepToward(-dx, -dy, dist, this.retreatSpeed * slow, walls); // opposite direction
       this.isAttacking = this.attackFlash > 0;
       moving = true;
       this.stateTimer -= 1;
@@ -179,6 +180,6 @@ class Spider extends Enemy {
 
   draw() {
     const img = this.isAttacking ? Spider.attackFrame : this.frames[this.frameIndex];
-    image(img, this.x, this.y, this.size, this.size);
+    image(this.getStatusImage(img), this.x, this.y, this.size, this.size);
   }
 }

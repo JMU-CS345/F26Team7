@@ -5,6 +5,10 @@
 // To tweak a spell or add an element, just edit this table.
 //   projectile : the shot (key 2)     wall : the ground effect (key 3)
 //   rotates    : turn the picture to face the direction it flies
+//   effect     : optional status effect put on every enemy the spell hits
+//                { type: "burn", duration, damage, tickFrames }  (damage over time)
+//                { type: "slow", duration, factor }              (factor 0.5 = half speed)
+// Earth has no effect; it just hits the hardest.
 // ============================================================
 const ELEMENTS = [
   {
@@ -12,24 +16,28 @@ const ELEMENTS = [
     spellsText: "Fireball + Fire Wall",
     hat: "assets/abilities/FireMageHat.png",
     robe: "assets/abilities/FireMageRobe.png",
-    projectile: { name: "Fireball", asset: "assets/abilities/Fireball.png", damage: 10, speed: 8, size: 40, rotates: true, cooldown: 25 },
-    wall: { name: "Fire Wall", asset: "assets/abilities/FireWall.png", damage: 5, lifetime: 180, tickFrames: 30, length: 3, cooldown: 120 }
+    projectile: { name: "Fireball", asset: "assets/abilities/Fireball.png", damage: 10, speed: 8, size: 40, rotates: true, cooldown: 25,
+      effect: { type: "burn", duration: 180, damage: 2, tickFrames: 30 } },
+    wall: { name: "Fire Wall", asset: "assets/abilities/FireWall.png", damage: 5, lifetime: 180, tickFrames: 30, length: 3, cooldown: 120,
+      effect: { type: "burn", duration: 120, damage: 2, tickFrames: 30 } }
   },
   {
     name: "Ice",
     spellsText: "Icicle + Ice Wall",
     hat: "assets/abilities/IceMageHat.png",
     robe: "assets/abilities/IceMageRobe.png",
-    projectile: { name: "Icicle", asset: "assets/abilities/IcicleAttack.png", damage: 8, speed: 11, size: 40, rotates: true, cooldown: 18 },
-    wall: { name: "Ice Wall", asset: "assets/abilities/IceWall.png", damage: 4, lifetime: 180, tickFrames: 20, length: 3, cooldown: 120 }
+    projectile: { name: "Icicle", asset: "assets/abilities/IcicleAttack.png", damage: 8, speed: 11, size: 40, rotates: true, cooldown: 18,
+      effect: { type: "slow", duration: 180, factor: 0.5 } },
+    wall: { name: "Ice Wall", asset: "assets/abilities/IceWall.png", damage: 4, lifetime: 180, tickFrames: 20, length: 3, cooldown: 120,
+      effect: { type: "slow", duration: 60, factor: 0.4 } }
   },
   {
     name: "Earth",
     spellsText: "Rock + Tree Wall",
     hat: "assets/abilities/EarthHat.png",
     robe: "assets/abilities/EarthMageRobe.png",
-    projectile: { name: "Rock", asset: "assets/abilities/EarthAttack.png", damage: 15, speed: 6, size: 45, rotates: false, cooldown: 40 },
-    wall: { name: "Tree Wall", asset: "assets/abilities/EarthWall.png", damage: 7, lifetime: 180, tickFrames: 45, length: 3, cooldown: 140 }
+    projectile: { name: "Rock", asset: "assets/abilities/EarthAttack.png", damage: 25, speed: 6, size: 45, rotates: false, cooldown: 40 },
+    wall: { name: "Tree Wall", asset: "assets/abilities/EarthWall.png", damage: 10, lifetime: 180, tickFrames: 45, length: 3, cooldown: 140 }
   }
 ];
 
@@ -41,6 +49,12 @@ function loadElementAssets() {
     el.projectile.img = loadImage(el.projectile.asset);
     el.wall.img = loadImage(el.wall.asset);
   }
+}
+
+// puts a spell's status effect (burn / slow) on an enemy, if the spell has one
+function applySpellEffect(enemy, effect) {
+  if (!effect || typeof enemy.applyEffect !== "function") return;
+  enemy.applyEffect(effect);
 }
 
 function rectsOverlap(a, b) {
@@ -82,6 +96,7 @@ class Projectile {
     for (const e of enemies) {
       if (rectsOverlap(box, e.getHitbox())) {
         e.takeDamage(this.config.damage);
+        applySpellEffect(e, this.config.effect);
         this.done = true;
         return;
       }
@@ -138,6 +153,7 @@ class SpellWall {
       const box = e.getHitbox();
       if (this.tiles.some(t => rectsOverlap(box, t))) {
         e.takeDamage(this.config.damage);
+        applySpellEffect(e, this.config.effect);
         this.burnTimers.set(e, this.config.tickFrames);
       }
     }

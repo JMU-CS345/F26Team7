@@ -2,6 +2,15 @@
 const HAT_SCALE = 0.75;    // 1 = same size as the mage tile, smaller = smaller hat
 const HAT_BRIM_Y = 16;     // y position of the hat's brim inside the tile (0 = top edge, 50 = bottom edge)
 
+// Size of the mage's body sprite relative to the 50x50 tile (1 = full tile).
+// Smaller makes the mage look proportional to the hat and robe. The body is
+// anchored at the feet and centered, so the robe still lines up.
+const BODY_SCALE = 1.0;
+
+// How big the whole mage (body, robe, hat, swing) is drawn. 1 = one 50x50 tile.
+// It grows from the feet, centered on the tile. Collision stays tile-sized.
+const PLAYER_SCALE = 1.4;
+
 // Collision box = the 50x50 sprite shrunk by this many pixels on every side.
 // Bigger = more forgiving around corners and doors (door gaps are 50px wide).
 const HITBOX_INSET = 12;
@@ -256,22 +265,34 @@ class Player {
         }
     }
 
-    draw() {
-    let sprite = this.frames[this.current_image];
-    if (this.isSwinging() && this.attackFrames) {
-        const attackSprite = this.getAttackSprite();
-        // if an attack image failed to load, keep showing the normal sprite instead of vanishing
-        if (attackSprite && attackSprite.width > 1) {
-            sprite = attackSprite;
-        }
+    // draws a body/attack sprite at BODY_SCALE, centered and anchored at the feet
+    drawBodySprite(img) {
+        const size = 50 * BODY_SCALE;
+        image(img, this.x + (50 - size) / 2, this.y + 50 - size, size, size);
     }
-    image(sprite, this.x, this.y, 50,50);
-    this.drawOutfitPiece(this.robe, false);
-    this.drawHat();
 
-    // Keep the health bar inside the player square, just below its top edge.
+    draw() {
+    let attackSprite = null;
+    if (this.isSwinging() && this.attackFrames) {
+        const candidate = this.getAttackSprite();
+        // if an attack image failed to load, keep showing the normal sprite instead of vanishing
+        if (candidate && candidate.width > 1) attackSprite = candidate;
+    }
+
+    push();
+    translate(this.x + 25, this.y + 50);   // feet
+    scale(PLAYER_SCALE);
+    translate(-(this.x + 25), -(this.y + 50));
+    this.drawBodySprite(this.frames[this.current_image]);
+    this.drawOutfitPiece(this.robe, false);
+    // the whole swing animation (every direction and frame) is drawn over the robe
+    if (attackSprite) this.drawBodySprite(attackSprite);
+    this.drawHat();
+    pop();
+
+    // Health bar floats just above the top of the (scaled) mage.
     const barX = this.x + 5;
-    const barY = this.y + 5;
+    const barY = this.y + 50 - 50 * PLAYER_SCALE - 8;
     const barWidth = 40;
     const barHeight = 5;
     const healthRatio = constrain(this.getHealthRatio(), 0, 1);
