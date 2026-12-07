@@ -22,6 +22,7 @@ class Spider extends Enemy {
     super(Spider.frames, x, y, {
       speed: 2,          // chase speed (player is 4)
       damage: 15,
+      goldReward: 25,
       frameInterval: 8     // legs move fast
     });
 

@@ -1,4 +1,4 @@
-// MageQuest - menu -> intro video -> blank level 1
+// MageQuest - menu -> character select -> safe town
 // Put this file next to index.html and load it AFTER p5.js:
 //   <script src="https://cdn.jsdelivr.net/npm/p5@1.9.4/lib/p5.min.js"></script>
 //   <script src="sketch.js"></script>
@@ -17,7 +17,6 @@ const CONFIG = {
     menuBackground: "assets/menu_background.png", // 960x540
     playButton:     "assets/play_button.png",     // optional
     playButtonHover:"assets/play_button_hover.png", // optional
-    introVideo:     "assets/gui/intro_vid.mp4",
     level1Background: "assets/level1_background.png", // optional
     playerFrame1: "assets/player_1.png", // optional; walking frame 1
     playerFrame2: "assets/player_2.png", // optional walking frame 2
@@ -67,25 +66,25 @@ const CONFIG = {
 // ---------------------------------------------------------------
 // Game state
 // ---------------------------------------------------------------
-const STATE = { MENU: "menu", VIDEO: "video", LEVEL1: "level1" };
-let state = STATE.MENU;
 let level1Initialized = false;
 let player;
 let imgs = {};          // loaded images (null if missing)
 let gameFont = null;
-let introVideo;
-let videoFailed = false;
 let deathScreen;
 let restartButton;
 let mainMenuButton;
 const DEATH_BUTTON_WIDTH = 220;
 const DEATH_BUTTON_HEIGHT = 60;
 const CHARACTER_SELECT_SCENE = 4;
+const SAFE_TOWN_SCENE = 5;
 var selectedCharacter = 0;
 let enemyManager;
 let spellManager;
 let consumableManager;
 let meleeWeaponImage;
+let shopOpen = false;
+let shopMessage = "Welcome, adventurer. A little gold today may save your life tomorrow.";
+let safeTownWalls = [];
 let inventoryOpen = false;
 let inventoryProgress = 0;
 let inventorySelection = { kind: "weapon", id: "melee" };
@@ -95,20 +94,19 @@ let levelNum = 1;
 const PROJECTILE_KEY = "2";   // fireball / icicle / rock
 const WALL_KEY = "3";         // fire wall / ice wall / tree wall
 const MELEE_KEY = "1";
+const SHOPKEEPER = { x: 800, y: 150 };
+const DUNGEON_GATE = { x: 200, y: 300 };
+const TOWN_INTERACTION_RANGE = 125;
+const SHOP_CARD_Y = 145;
+const SHOP_CARD_WIDTH = 285;
+const SHOP_CARD_HEIGHT = 340;
+const SHOP_CARD_GAP = 22;
 function setup() {
   scene_num = 0; // game has not begun yet.
   start_pic = loadImage ('assets/gui/menu_background.png'); //menu image
   deathScreen = loadImage ('assets/gui/deathScreen.png'); // temporary death screen art
   restartButton = loadImage ('assets/gui/restart_button.svg');
   mainMenuButton = loadImage ('assets/gui/main_menu_button.svg');
-  /*
-    INTRO VIDEO
-  */
- introVideo = createVideo("assets/gui/intro_vid.mp4");
- introVideo.hide(); // we draw it on the canvas ourselves
- introVideo.elt.addEventListener("error", () => { videoFailed = true; });
- introVideo.elt.addEventListener("ended", startLevel1);
-  
   /*
     PLAYER VARIABLES
   */
@@ -137,6 +135,7 @@ function setup() {
   wall = loadImage ('assets/env/wall.png');
   wall_dirty = loadImage ('assets/env/wall_dirty.PNG');
   floor = loadImage ('assets/env/floor.PNG');
+  buildSafeTownWalls();
   // the level and its rooms are built in startLevel() the first time level1() runs
   /*
    ENEMIES
@@ -155,6 +154,7 @@ function setup() {
     down:  [loadImage("assets/player_actions/Mage_front_attack1.png"), loadImage("assets/player_actions/Mage_front_attack2.png")],
     up:    [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")]
   });
+  player.restoreProgression(loadPlayerProfile());
 }
 
 function windowResized() {
@@ -166,9 +166,6 @@ function draw() {
     case 0:
     loadMainMenu();
     break;
-    case 1:
-    drawVideo();
-    break;
     case 2:
     level1();
     break;
@@ -177,6 +174,9 @@ function draw() {
     break;
     case CHARACTER_SELECT_SCENE:
     drawCharacterSelect();
+    break;
+    case SAFE_TOWN_SCENE:
+    drawSafeTown();
     break;
   }
 }
@@ -203,6 +203,303 @@ function pressMainMenuPlayButton() {
   return true;
 }
 
+function buildSafeTownWalls() {
+  safeTownWalls = [];
+}
+
+function getTownInteraction() {
+  const playerX = player.getXPos() + 25;
+  const playerY = player.getYPos() + 25;
+  const shopDistance = Math.hypot(
+    playerX - (SHOPKEEPER.x + 25),
+    playerY - (SHOPKEEPER.y + 25)
+  );
+  if (shopDistance <= TOWN_INTERACTION_RANGE) return "shop";
+  const gateDistance = Math.hypot(
+    playerX - (DUNGEON_GATE.x + 25),
+    playerY - (DUNGEON_GATE.y + 25)
+  );
+  if (gateDistance <= TOWN_INTERACTION_RANGE) return "dungeon";
+  return null;
+}
+
+function updateSafeTownPlayer() {
+  if (shopOpen) return;
+  if (keyIsDown(UP_ARROW)) player.moveUp(safeTownWalls);
+  else if (keyIsDown(DOWN_ARROW)) player.moveDown(safeTownWalls);
+  else if (keyIsDown(LEFT_ARROW)) player.moveLeft(safeTownWalls);
+  else if (keyIsDown(RIGHT_ARROW)) player.moveRight(safeTownWalls);
+  player.update();
+}
+
+function drawGrassTile(x, y, row, col) {
+  const shade = (row + col) % 2 === 0;
+  noStroke();
+  fill(shade ? color(76, 142, 66) : color(84, 153, 72));
+  rect(x, y, ROOM_TILE, ROOM_TILE);
+  fill(shade ? color(105, 174, 76) : color(113, 181, 83));
+  rect(x + 8 + (col * 11) % 29, y + 9 + (row * 7) % 27, 4, 3);
+  rect(x + 30 + (row * 5) % 13, y + 32 - (col * 3) % 11, 3, 4);
+  stroke(57, 113, 55);
+  strokeWeight(1);
+  line(x, y + ROOM_TILE - 1, x + ROOM_TILE, y + ROOM_TILE - 1);
+  line(x + ROOM_TILE - 1, y, x + ROOM_TILE - 1, y + ROOM_TILE);
+}
+
+function drawShopWoodTile(x, y) {
+  if (floor && floor.width > 0) {
+    image(floor, x, y, ROOM_TILE, ROOM_TILE);
+    return;
+  }
+  noStroke();
+  fill(112, 73, 40);
+  rect(x, y, ROOM_TILE, ROOM_TILE);
+  stroke(78, 48, 28);
+  strokeWeight(1);
+  line(x, y + 16, x + ROOM_TILE, y + 16);
+  line(x, y + 34, x + ROOM_TILE, y + 34);
+  line(x + 25, y, x + 25, y + 16);
+  line(x + 12, y + 16, x + 12, y + 34);
+  line(x + 38, y + 34, x + 38, y + ROOM_TILE);
+}
+
+function drawDungeonDoor() {
+  const x = DUNGEON_GATE.x - 55;
+  const y = DUNGEON_GATE.y - 110;
+  push();
+  rectMode(CORNER);
+  noStroke();
+  fill(69, 61, 82);
+  rect(x, y, 160, 220, 32, 32, 8, 8);
+  fill(37, 29, 45);
+  rect(x + 10, y + 12, 140, 202, 25, 25, 5, 5);
+  fill(111, 69, 42);
+  rect(x + 20, y + 24, 120, 186, 20, 20, 4, 4);
+  stroke(65, 39, 27);
+  strokeWeight(4);
+  line(x + 80, y + 37, x + 80, y + 207);
+  noStroke();
+  fill(135, 87, 49);
+  rect(x + 29, y + 42, 43, 150, 8);
+  rect(x + 88, y + 42, 43, 150, 8);
+  stroke(80, 48, 29);
+  strokeWeight(2);
+  noFill();
+  rect(x + 29, y + 42, 43, 150, 8);
+  rect(x + 88, y + 42, 43, 150, 8);
+  noStroke();
+  fill(237, 191, 83);
+  circle(x + 72, y + 126, 9);
+  circle(x + 88, y + 126, 9);
+  fill(255, 225, 160);
+  textAlign(CENTER, CENTER);
+  textSize(20);
+  text("DUNGEON", DUNGEON_GATE.x + 25, y - 16);
+  pop();
+}
+
+function drawSafeTown() {
+  clear();
+  background(18, 15, 30);
+  updateSafeTownPlayer();
+  push();
+  rectMode(CORNER);
+  scale(width / 1000, height / 600);
+  for (let row = 0; row < ROOM_ROWS; row++) {
+    for (let col = 0; col < ROOM_COLS; col++) {
+      const x = col * ROOM_TILE;
+      const y = row * ROOM_TILE;
+      const isShopFloor = row >= 2 && row <= 4 && col >= 15 && col <= 17;
+      if (isShopFloor) {
+        drawShopWoodTile(x, y);
+      } else {
+        drawGrassTile(x, y, row, col);
+      }
+    }
+  }
+
+  drawDungeonDoor();
+
+  if (mage_down) image(mage_down, SHOPKEEPER.x, SHOPKEEPER.y, 50, 50);
+  const outfit = ELEMENTS[selectedCharacter];
+  if (outfit.robeImg) image(outfit.robeImg, SHOPKEEPER.x, SHOPKEEPER.y, 50, 50);
+  if (outfit.hatImg) {
+    const hatSize = 50 * HAT_SCALE;
+    image(outfit.hatImg, SHOPKEEPER.x + (50 - hatSize) / 2,
+      SHOPKEEPER.y + HAT_BRIM_Y - hatSize, hatSize, hatSize);
+  }
+  fill(255, 225, 160);
+  textSize(18);
+  text("UPGRADE SHOP", SHOPKEEPER.x + 25, SHOPKEEPER.y - 28);
+  fill(255);
+  textSize(12);
+  text("SHOPKEEPER", SHOPKEEPER.x + 25, SHOPKEEPER.y + 58);
+
+  player.draw();
+  const interaction = getTownInteraction();
+  if (interaction && !shopOpen) {
+    fill(15, 12, 24, 225);
+    rect(300, 520, 400, 42, 8);
+    fill(255, 235, 185);
+    textSize(16);
+    textAlign(CENTER, CENTER);
+    text(interaction === "shop"
+      ? "[E] Talk to Shopkeeper"
+      : "[E] Enter the Dungeon", 500, 541);
+  } else if (!shopOpen && shopMessage === "May your blade strike true.") {
+    fill(255, 225, 160);
+    textSize(14);
+    textAlign(CENTER, CENTER);
+    text(shopMessage, 500, 541);
+  }
+  if (!shopOpen) {
+    fill(210, 205, 225);
+    textSize(12);
+    textAlign(LEFT, CENTER);
+    text("[H] Return to Shopkeeper", 20, 580);
+  }
+  if (shopOpen) drawShopInterface();
+  pop();
+  drawGoldCounter();
+}
+
+function shopCardBounds(index) {
+  const totalWidth = SHOP_CARD_WIDTH * UPGRADE_DEFINITIONS.length +
+    SHOP_CARD_GAP * (UPGRADE_DEFINITIONS.length - 1);
+  return {
+    x: (1000 - totalWidth) / 2 + index * (SHOP_CARD_WIDTH + SHOP_CARD_GAP),
+    y: SHOP_CARD_Y,
+    width: SHOP_CARD_WIDTH,
+    height: SHOP_CARD_HEIGHT
+  };
+}
+
+function shopPurchaseButtonBounds(index) {
+  const card = shopCardBounds(index);
+  return { x: card.x + 20, y: card.y + 250, width: card.width - 40, height: 48 };
+}
+
+function shopCloseButtonBounds() {
+  return { x: 420, y: 520, width: 160, height: 46 };
+}
+
+function describeUpgradeStats(id) {
+  if (id === "swordMastery") {
+    return `DAMAGE: ${player.meleeDamage} -> ${player.meleeDamage + getUpgradeDefinition(id).damagePerLevel}`;
+  }
+  if (id === "vitality") {
+    const increase = getUpgradeDefinition(id).healthPerLevel;
+    return `HEALTH: ${player.maxHealth} -> ${player.maxHealth + increase}`;
+  }
+  const increase = getUpgradeDefinition(id).speedPercentPerLevel;
+  const currentPercent = Math.round(player.speed / player.baseSpeed * 100);
+  return `SPEED: ${currentPercent}% -> ${Math.round(currentPercent + increase * 100)}%`;
+}
+
+function getUpgradeDescriptionLines(id) {
+  return getUpgradeDefinition(id).descriptionLines;
+}
+
+function drawShopInterface() {
+  rectMode(CORNER);
+  fill(8, 7, 18, 235);
+  rect(0, 0, 1000, 600);
+  textAlign(CENTER, CENTER);
+  textFont("monospace");
+  textSize(29);
+  stroke(20, 12, 20);
+  strokeWeight(4);
+  fill(255, 213, 118);
+  text("ADVENTURER'S UPGRADE SHOP", 500, 42);
+  noStroke();
+  textSize(17);
+  text(`GOLD: ${player.getGold()}`, 500, 82);
+  fill(228, 213, 183);
+  textSize(13);
+  text(shopMessage, 500, 111);
+
+  UPGRADE_DEFINITIONS.forEach((upgrade, index) => {
+    const card = shopCardBounds(index);
+    const cost = getUpgradeCost(upgrade.id, player.upgradeLevels[upgrade.id]);
+    const canAfford = player.getGold() >= cost;
+    const button = shopPurchaseButtonBounds(index);
+    stroke(190, 145, 62);
+    strokeWeight(2);
+    fill(29, 24, 38, 250);
+    rect(card.x, card.y, card.width, card.height, 8);
+    noStroke();
+    fill(255, 220, 145);
+    textSize(18);
+    text(upgrade.name.toUpperCase(), card.x + card.width / 2, card.y + 32);
+    fill(205, 194, 174);
+    textSize(13);
+    text(`LEVEL ${player.upgradeLevels[upgrade.id]}`,
+      card.x + card.width / 2, card.y + 65);
+    textSize(12);
+    const descriptionLines = getUpgradeDescriptionLines(upgrade.id);
+    text(descriptionLines[0], card.x + card.width / 2, card.y + 105);
+    text(descriptionLines[1], card.x + card.width / 2, card.y + 122);
+    fill(250, 231, 183);
+    textSize(15);
+    text(describeUpgradeStats(upgrade.id), card.x + card.width / 2, card.y + 158);
+    fill(canAfford ? color(255, 211, 110) : color(170, 160, 160));
+    textSize(14);
+    text(`COST: ${cost} GOLD`, card.x + card.width / 2, card.y + 205);
+    noStroke();
+    fill(canAfford ? color(102, 74, 34) : color(70, 67, 72));
+    rect(button.x, button.y, button.width, button.height, 6);
+    fill(canAfford ? color(255, 232, 175) : color(170, 165, 165));
+    textSize(13);
+    text(canAfford ? `[${index + 1}] UPGRADE` : "INSUFFICIENT GOLD",
+      button.x + button.width / 2, button.y + button.height / 2);
+    if (!canAfford) {
+      textSize(11);
+      text(`${cost - player.getGold()} MORE GOLD NEEDED`,
+        card.x + card.width / 2, card.y + 315);
+    }
+  });
+
+  const close = shopCloseButtonBounds();
+  noStroke();
+  fill(91, 56, 38);
+  rect(close.x, close.y, close.width, close.height, 6);
+  fill(255, 235, 195);
+  textSize(15);
+  text("[ESC] CLOSE SHOP", close.x + close.width / 2, close.y + close.height / 2);
+}
+
+function purchaseShopUpgrade(index) {
+  const upgrade = UPGRADE_DEFINITIONS[index];
+  if (!upgrade) return false;
+  const result = purchasePlayerUpgrade(player, upgrade.id);
+  shopMessage = result.success
+    ? "A wise investment, adventurer."
+    : result.reason === "insufficient_gold"
+      ? "Return when your pockets are heavier."
+      : "That upgrade is unavailable.";
+  return result.success;
+}
+
+function enterDungeonFromTown() {
+  shopOpen = false;
+  inventoryOpen = false;
+  inventoryProgress = 0;
+  player.swingTimer = 0;
+  not_generated = false;
+  startLevel(levelNum);
+  scene_num = 2;
+}
+
+function interactInSafeTown() {
+  const interaction = getTownInteraction();
+  if (interaction === "shop") {
+    shopOpen = true;
+    shopMessage = "Welcome, adventurer. A little gold today may save your life tomorrow.";
+  } else if (interaction === "dungeon") {
+    enterDungeonFromTown();
+  }
+}
+
 function loadMainMenu(){
   clear();
   background(start_pic);
@@ -222,17 +519,9 @@ function loadMainMenu(){
   text ("Play", button.x + button.width / 2, button.y + button.height / 2);
 }
 
-function startVideo() {
-  // dress the mage in the chosen element's robe and hat
+function startGame() {
   player.setOutfit(ELEMENTS[selectedCharacter].hatImg, ELEMENTS[selectedCharacter].robeImg);
-  if (videoFailed) {
-    startLevel1();
-    return;
-  }
-  scene_num = 1;
-  cursor(ARROW);
-  introVideo.volume(1);
-  introVideo.play();
+  startLevel1();
 }
 
 function characterCardBounds(index) {
@@ -336,22 +625,12 @@ function drawCharacterSelect() {
   text("Continue", button.x + button.width / 2, button.y + button.height / 2);
 }
 
-function drawVideo() {
-  clear();
-  background(0);
-  image(introVideo, 0, 0, width, height);
-
-  noStroke(); // to get rid of outlines for ALL shapes
-}
-
 function startLevel1() {
   if (scene_num === 2) return;
-  scene_num = 2; // switch state first so we never get stuck
-  try {
-    introVideo.elt.pause();
-  } catch (e) {
-    console.error("Could not pause video:", e);
-  }
+  scene_num = SAFE_TOWN_SCENE;
+  shopOpen = false;
+  player.setPosition(500, 300);
+  player.swingTimer = 0;
 }
 
 // Builds a fresh level (new random-walk layout) and drops the player in its start room.
@@ -411,7 +690,10 @@ function movePlayer(){
     updateRoomLock();
   }
   else if (!dungeon.isLocked() && dungeon.isAtExitDoor(cx, cy)){
-    startLevel(levelNum + 1);            // brand new layout for the next level
+    levelNum += 1;
+    player.setPosition(500, 300);
+    shopOpen = false;
+    scene_num = SAFE_TOWN_SCENE;
   }
   player.draw();
 }
@@ -431,6 +713,39 @@ function drawCooldownCircle(x, y, radius, remaining, total) {
     fill(255);
     textSize(11);
     text(`${(remaining / 60).toFixed(1)}s`, x, y);
+  }
+  pop();
+}
+
+function drawGoldCounter() {
+  const scale = Math.min(width / 960, height / 540);
+  const satchel = satchelToggleBounds();
+  const x = satchel.x + satchel.width + 10 * scale;
+  const y = satchel.y;
+  const feedback = player.goldFeedback;
+  push();
+  rectMode(CORNER);
+  noStroke();
+  fill(20, 16, 30, 230);
+  rect(x, y, 170 * scale, 38 * scale, 7 * scale);
+  textFont("monospace");
+  textAlign(LEFT, CENTER);
+  textSize(17 * scale);
+  stroke(35, 22, 18);
+  strokeWeight(3 * scale);
+  fill(feedback && feedback.amount > 0
+    ? color(255, 232, 120)
+    : feedback && feedback.amount < 0
+      ? color(255, 150, 110)
+      : color(245, 194, 66));
+  text(`GOLD  ${player.getGold()}`, x + 12 * scale, y + 19 * scale);
+  if (feedback) {
+    noStroke();
+    fill(feedback.amount > 0 ? color(145, 245, 145) : color(255, 175, 140));
+    textSize(13 * scale);
+    text(`${feedback.amount > 0 ? "+" : ""}${feedback.amount} Gold`,
+      x + 178 * scale, y + 19 * scale);
+    player.updateGoldFeedback();
   }
   pop();
 }
@@ -561,7 +876,7 @@ function getSelectedInventoryItem() {
       id: "melee",
       name: "Melee",
       image: meleeWeaponImage,
-      description: `Equipped melee attack. ${MELEE.damage} damage, ${MELEE.reach}px reach.`,
+      description: `Equipped melee attack. ${player.meleeDamage} damage, ${MELEE.reach}px reach.`,
       action: "EQUIPPED",
       disabled: true
     };
@@ -1073,6 +1388,15 @@ function drawConsumptionProgress() {
   pop();
 }
 
+function handlePlayerDeath() {
+  const carriedGold = player.getGold();
+  if (carriedGold > 0) player.spendGold(carriedGold);
+  enemyManager.clearGoldDrops();
+  inventoryOpen = false;
+  inventoryProgress = 0;
+  scene_num = 3;
+}
+
 function level1() {
   clear();
   background(0);
@@ -1086,10 +1410,8 @@ function level1() {
   dungeon.drawDungeon();
   drawConsumablePickups();
   if (player.isDead()) {
-    inventoryOpen = false;
-    inventoryProgress = 0;
-    scene_num = 3;
     pop();
+    handlePlayerDeath();
     return;
   }
 
@@ -1099,10 +1421,17 @@ function level1() {
     spellManager.draw();
     pop();
     drawArcaneSatchel();
+    drawGoldCounter();
     return;
   }
 
+  const previousPlayerPosition = {
+    x: player.getXPos(),
+    y: player.getYPos()
+  };
+  const previousRoomMap = dungeon.map;
   movePlayer();
+  consumableManager.collectNearby(player);
   consumableManager.update(player);
   drawConsumptionProgress();
   const dungeonWalls = dungeon.getFilledSquares();
@@ -1110,11 +1439,15 @@ function level1() {
   enemyManager.update(dungeonWalls.concat(spellWalls), player);
   spellManager.update(dungeon.getFilledSquares(), enemyManager.enemies);
   enemyManager.removeDead();
+  if (dungeon.map === previousRoomMap) {
+    enemyManager.collectGoldNearby(player, previousPlayerPosition);
+  }
   enemyManager.draw();
   spellManager.draw();
   pop();
   drawAbilityHud();
   drawSatchelToggleButton();
+  drawGoldCounter();
 }
 
 function deathButtonBounds(index) {
@@ -1185,6 +1518,7 @@ function drawDeathScreen() {
   cursor(deathButtonHovered(0) || deathButtonHovered(1) ? HAND : ARROW);
   drawDeathButton(0, "Restart");
   drawDeathButton(1, "Main Menu");
+  drawGoldCounter();
 }
 
 function createPlayer() {
@@ -1273,14 +1607,14 @@ function updatePlayer(dt) {
 
 function restartGame() {
   player.resetHealth();
-  player.x = width / 2 - 25;
-  player.y = height / 2 - 25;
+  player.setPosition(500, 300);
   player.current_image = 0;
   player.count = 7;
+  player.swingTimer = 0;
   inventoryOpen = false;
   inventoryProgress = 0;
-  not_generated = true;
-  scene_num = 2;
+  shopOpen = false;
+  scene_num = SAFE_TOWN_SCENE;
 }
 
 function returnToMainMenu() {
@@ -1288,13 +1622,31 @@ function returnToMainMenu() {
   consumableManager.clearInventory();
   inventoryOpen = false;
   inventoryProgress = 0;
+  shopOpen = false;
   levelNum = 1;
   not_generated = true;
   selectedCharacter = 0;
   scene_num = 0;
 }
 
-function keyPressed() {
+function keyPressed(event) {
+  if (scene_num === SAFE_TOWN_SCENE) {
+    const pressedKey = typeof key === "string" ? key.toLowerCase() : "";
+    if (shopOpen) {
+      if (event && event.repeat) return;
+      if (keyCode === ESCAPE || pressedKey === "escape") {
+        shopOpen = false;
+        shopMessage = "May your blade strike true.";
+      } else if (/^[1-3]$/.test(pressedKey)) {
+        purchaseShopUpgrade(Number(pressedKey) - 1);
+      }
+    } else if (pressedKey === "h") {
+      player.setPosition(SHOPKEEPER.x - 100, SHOPKEEPER.y);
+    } else if (pressedKey === "e") {
+      interactInSafeTown();
+    }
+    return;
+  }
   if (scene_num !== 2) return;
 
   const pressedKey = typeof key === "string" ? key.toLowerCase() : "";
@@ -1357,7 +1709,28 @@ function mousePressed() {
         return;
       }
     }
-    if (characterSelectButtonHovered()) startVideo();
+    if (characterSelectButtonHovered()) startGame();
+    return;
+  }
+
+  if (scene_num === SAFE_TOWN_SCENE && shopOpen) {
+    const shopX = mouseX * 1000 / width;
+    const shopY = mouseY * 600 / height;
+    const close = shopCloseButtonBounds();
+    if (shopX >= close.x && shopX <= close.x + close.width &&
+        shopY >= close.y && shopY <= close.y + close.height) {
+      shopOpen = false;
+      shopMessage = "May your blade strike true.";
+      return;
+    }
+    for (let index = 0; index < UPGRADE_DEFINITIONS.length; index++) {
+      const button = shopPurchaseButtonBounds(index);
+      if (shopX >= button.x && shopX <= button.x + button.width &&
+          shopY >= button.y && shopY <= button.y + button.height) {
+        purchaseShopUpgrade(index);
+        return;
+      }
+    }
     return;
   }
 

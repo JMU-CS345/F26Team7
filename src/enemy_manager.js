@@ -12,10 +12,14 @@ const SPAWN_TABLE = [
   { type: Spider, count: 1 },
   // { type: Bob, count: 1 },    // <- example of a future enemy
 ];
+const GOLD_PICKUP_RADIUS = 32;
 
 class EnemyManager {
   constructor() {
     this.enemies = [];
+    this.goldDrops = [];
+    this.goldDropStates = new WeakMap();
+    this.currentRoomState = null;
     this.hitCooldown = 0;          // frames of invulnerability left after a hit
     this.hitCooldownFrames = 45;   // ~0.75 sec at 60 fps, so one touch isn't 60 hits/sec
     this.minSpawnDistance = 200;   // never spawn right on top of the player
@@ -25,10 +29,22 @@ class EnemyManager {
     this.enemies = [];
   }
 
+  clearGoldDrops() {
+    this.goldDrops = [];
+    this.goldDropStates = new WeakMap();
+    this.currentRoomState = null;
+  }
+
   // Call whenever a new room is generated or entered.
   spawnForRoom(dungeon, player) {
     this.clear();
     this.hitCooldown = 0;
+    this.currentRoomState = this.goldDropStates.get(dungeon.map);
+    if (!this.currentRoomState) {
+      this.currentRoomState = { goldDrops: [] };
+      this.goldDropStates.set(dungeon.map, this.currentRoomState);
+    }
+    this.goldDrops = this.currentRoomState.goldDrops;
     if (dungeon.isCurrentRoomCleared()) {
       return;                      // already cleared: monsters never respawn
     }
@@ -92,7 +108,43 @@ class EnemyManager {
 
   // Remove enemies whose death animation has finished.
   removeDead() {
+    for (const enemy of this.enemies) {
+      if (!enemy.isDead() || enemy.goldRewarded) continue;
+      enemy.goldRewarded = true;
+      this.goldDrops.push({
+        x: enemy.x,
+        y: enemy.y,
+        amount: enemy.goldReward
+      });
+    }
     this.enemies = this.enemies.filter(e => !e.isGone());
+  }
+
+  collectGoldNearby(player, previousPosition) {
+    if (!previousPosition) return 0;
+
+    const px = player.getXPos() + 25;
+    const py = player.getYPos() + 25;
+    const previousX = previousPosition.x + 25;
+    const previousY = previousPosition.y + 25;
+    let collected = 0;
+    this.goldDrops = this.goldDrops.filter(drop => {
+      const distance = Math.hypot(drop.x + 25 - px, drop.y + 25 - py);
+      const previousDistance = Math.hypot(
+        drop.x + 25 - previousX,
+        drop.y + 25 - previousY
+      );
+      if (distance > GOLD_PICKUP_RADIUS || distance >= previousDistance) {
+        return true;
+      }
+      if (!player.addGold(drop.amount)) return true;
+      collected += 1;
+      return false;
+    });
+    if (this.currentRoomState) {
+      this.currentRoomState.goldDrops = this.goldDrops;
+    }
+    return collected;
   }
 
   draw() {
@@ -104,6 +156,25 @@ class EnemyManager {
       } else {
         enemy.draw();
       }
+    }
+    for (const drop of this.goldDrops) {
+      const x = drop.x + 25;
+      const y = drop.y + 25;
+      push();
+      stroke(113, 75, 15);
+      strokeWeight(3);
+      fill(255, 205, 55);
+      circle(x, y, 28);
+      noStroke();
+      fill(255, 241, 170);
+      textAlign(CENTER, CENTER);
+      textStyle(BOLD);
+      textSize(13);
+      text("$", x, y);
+      textStyle(NORMAL);
+      textSize(11);
+      text(`+${drop.amount}`, x, y - 22);
+      pop();
     }
   }
 }
