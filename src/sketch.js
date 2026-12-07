@@ -1,4 +1,4 @@
-// MageQuest - menu -> intro video -> blank level 1
+// MageQuest - menu -> character select -> level 1
 // Put this file next to index.html and load it AFTER p5.js:
 //   <script src="https://cdn.jsdelivr.net/npm/p5@1.9.4/lib/p5.min.js"></script>
 //   <script src="sketch.js"></script>
@@ -17,7 +17,6 @@ const CONFIG = {
     menuBackground: "assets/menu_background.png", // 960x540
     playButton:     "assets/play_button.png",     // optional
     playButtonHover:"assets/play_button_hover.png", // optional
-    introVideo:     "assets/gui/intro_vid.mp4",
     level1Background: "assets/level1_background.png", // optional
     playerFrame1: "assets/player_1.png", // optional; walking frame 1
     playerFrame2: "assets/player_2.png", // optional walking frame 2
@@ -67,14 +66,12 @@ const CONFIG = {
 // ---------------------------------------------------------------
 // Game state
 // ---------------------------------------------------------------
-const STATE = { MENU: "menu", VIDEO: "video", LEVEL1: "level1" };
+const STATE = { MENU: "menu", LEVEL1: "level1" };
 let state = STATE.MENU;
 let level1Initialized = false;
 let player;
 let imgs = {};          // loaded images (null if missing)
 let gameFont = null;
-let introVideo;
-let videoFailed = false;
 let deathScreen;
 let restartButton;
 let mainMenuButton;
@@ -101,14 +98,6 @@ function setup() {
   deathScreen = loadImage ('assets/gui/deathScreen.png'); // temporary death screen art
   restartButton = loadImage ('assets/gui/restart_button.svg');
   mainMenuButton = loadImage ('assets/gui/main_menu_button.svg');
-  /*
-    INTRO VIDEO
-  */
- introVideo = createVideo("assets/gui/intro_vid.mp4");
- introVideo.hide(); // we draw it on the canvas ourselves
- introVideo.elt.addEventListener("error", () => { videoFailed = true; });
- introVideo.elt.addEventListener("ended", startLevel1);
-  
   /*
     PLAYER VARIABLES
   */
@@ -166,9 +155,6 @@ function draw() {
     case 0:
     loadMainMenu();
     break;
-    case 1:
-    drawVideo();
-    break;
     case 2:
     level1();
     break;
@@ -222,17 +208,11 @@ function loadMainMenu(){
   text ("Play", button.x + button.width / 2, button.y + button.height / 2);
 }
 
-function startVideo() {
+function startGame() {
   // dress the mage in the chosen element's robe and hat
   player.setOutfit(ELEMENTS[selectedCharacter].hatImg, ELEMENTS[selectedCharacter].robeImg);
-  if (videoFailed) {
-    startLevel1();
-    return;
-  }
-  scene_num = 1;
   cursor(ARROW);
-  introVideo.volume(1);
-  introVideo.play();
+  startLevel1();
 }
 
 function characterCardBounds(index) {
@@ -336,22 +316,9 @@ function drawCharacterSelect() {
   text("Continue", button.x + button.width / 2, button.y + button.height / 2);
 }
 
-function drawVideo() {
-  clear();
-  background(0);
-  image(introVideo, 0, 0, width, height);
-
-  noStroke(); // to get rid of outlines for ALL shapes
-}
-
 function startLevel1() {
   if (scene_num === 2) return;
-  scene_num = 2; // switch state first so we never get stuck
-  try {
-    introVideo.elt.pause();
-  } catch (e) {
-    console.error("Could not pause video:", e);
-  }
+  scene_num = 2;
 }
 
 // Builds a fresh level (new random-walk layout) and drops the player in its start room.
@@ -1357,7 +1324,7 @@ function mousePressed() {
         return;
       }
     }
-    if (characterSelectButtonHovered()) startVideo();
+    if (characterSelectButtonHovered()) startGame();
     return;
   }
 

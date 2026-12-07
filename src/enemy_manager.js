@@ -72,6 +72,8 @@ class EnemyManager {
         enemy.updateDeath();           // dead enemies freeze and play the death animation
         continue;
       }
+      enemy.updateStatus();            // burn damage / slow timers
+      if (enemy.isDead()) continue;    // burned to death this frame
       enemy.update(walls, player);
       if (this.hitCooldown === 0 && enemy.canDamage() && enemy.touchesPlayer(player)) {
         player.takeDamage(enemy.damage);

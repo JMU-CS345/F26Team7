@@ -19,8 +19,8 @@ describe("Player health", function () {
     player.draw();
 
     expect(player.getHealthRatio()).toBe(0.5);
-    expect(window.rect).toHaveBeenCalledWith(105, 125, 40, 5);
-    expect(window.rect).toHaveBeenCalledWith(105, 125, 20, 5);
+    expect(window.rect).toHaveBeenCalledWith(105, 92, 40, 5);
+    expect(window.rect).toHaveBeenCalledWith(105, 92, 20, 5);
   });
 
   it("reduces health by damage without going below zero", function () {
