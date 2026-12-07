@@ -30,7 +30,8 @@ class Player {
         image0_right, image1_right, image2_right, 
         mage_down, mage_up,
         x, y, v){
-        this.speed = 4;
+        this.baseSpeed = 4;
+        this.speed = this.baseSpeed;
         this.frames = [image0_left, image1_left, image2_left, 
         image0_right, image1_right, image2_right, mage_down, mage_up];
         this.current_image = 0;
@@ -38,8 +39,13 @@ class Player {
         this.y = y;
         this.count = 7;
         this.movement = createVector(0,0);
-        this.maxHealth = 100;
+        this.baseMaxHealth = 100;
+        this.maxHealth = this.baseMaxHealth;
         this.health = this.maxHealth;
+        this.gold = 0;
+        this.upgradeLevels = defaultPlayerProfile().upgrades;
+        this.meleeDamage = MELEE.damage;
+        this.goldFeedback = null;
         this.attackFrames = null;
         this.swingTimer = 0;
         this.swingCooldown = 0;
@@ -154,6 +160,85 @@ class Player {
         this.health = this.maxHealth;
     }
 
+    restoreProgression(profile) {
+        const saved = normalizePlayerProfile(profile);
+        this.gold = saved.gold;
+        this.upgradeLevels = saved.upgrades;
+        const swordMastery = getUpgradeDefinition("swordMastery");
+        const vitality = getUpgradeDefinition("vitality");
+        const agility = getUpgradeDefinition("agility");
+        this.meleeDamage = MELEE.damage +
+            this.upgradeLevels.swordMastery * swordMastery.damagePerLevel;
+        this.maxHealth = this.baseMaxHealth +
+            this.upgradeLevels.vitality * vitality.healthPerLevel;
+        this.health = this.maxHealth;
+        this.speed = this.baseSpeed *
+            (1 + this.upgradeLevels.agility * agility.speedPercentPerLevel);
+    }
+
+    getGold() {
+        return this.gold;
+    }
+
+    addGold(amount) {
+        if (!Number.isSafeInteger(amount) || amount <= 0 ||
+            !Number.isSafeInteger(this.gold + amount)) {
+            return false;
+        }
+        this.gold += amount;
+        this.goldFeedback = { amount, frames: 90 };
+        savePlayerProfile(this);
+        return true;
+    }
+
+    spendGold(amount) {
+        if (!Number.isSafeInteger(amount) || amount <= 0 || this.gold < amount) {
+            return false;
+        }
+        this.gold -= amount;
+        this.goldFeedback = { amount: -amount, frames: 90 };
+        savePlayerProfile(this);
+        return true;
+    }
+
+    applyUpgrade(id) {
+        const upgrade = getUpgradeDefinition(id);
+        if (!upgrade) return false;
+        this.upgradeLevels[id] += 1;
+        if (id === "swordMastery") {
+            this.meleeDamage += upgrade.damagePerLevel;
+        } else if (id === "vitality") {
+            this.maxHealth += upgrade.healthPerLevel;
+            this.health = Math.min(this.maxHealth, this.health + upgrade.healthPerLevel);
+        } else if (id === "agility") {
+            this.speed = this.baseSpeed *
+                (1 + this.upgradeLevels.agility * upgrade.speedPercentPerLevel);
+        }
+        return true;
+    }
+
+    rollbackUpgrade(id) {
+        const upgrade = getUpgradeDefinition(id);
+        if (!upgrade || this.upgradeLevels[id] <= 0) return false;
+        this.upgradeLevels[id] -= 1;
+        if (id === "swordMastery") {
+            this.meleeDamage -= upgrade.damagePerLevel;
+        } else if (id === "vitality") {
+            this.maxHealth -= upgrade.healthPerLevel;
+            this.health = Math.max(0, this.health - upgrade.healthPerLevel);
+        } else if (id === "agility") {
+            this.speed = this.baseSpeed *
+                (1 + this.upgradeLevels.agility * upgrade.speedPercentPerLevel);
+        }
+        return true;
+    }
+
+    updateGoldFeedback() {
+        if (!this.goldFeedback) return;
+        this.goldFeedback.frames -= 1;
+        if (this.goldFeedback.frames <= 0) this.goldFeedback = null;
+    }
+
     getHealthRatio() {
         return this.health / this.maxHealth;
     }
@@ -209,7 +294,7 @@ class Player {
                 const e = enemy.getHitbox();
                 if (box.x < e.x + e.width && box.x + box.width > e.x &&
                     box.y < e.y + e.height && box.y + box.height > e.y) {
-                    enemy.takeDamage(MELEE.damage);
+                    enemy.takeDamage(this.meleeDamage);
                     hits += 1;
                 }
             }

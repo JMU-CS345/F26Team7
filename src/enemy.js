@@ -29,6 +29,8 @@ class Enemy {
     this.size = settings.size ?? 50;                    // drawn size in pixels
     this.speed = settings.speed ?? 1.5;                 // pixels per frame
     this.damage = settings.damage ?? 10;                // health taken from player on touch
+    this.goldReward = settings.goldReward ?? 15;
+    this.goldRewarded = false;
     this.frameInterval = settings.frameInterval ?? 15;  // frames between walk-image swaps
     this.hitboxInset = settings.hitboxInset ?? 8;       // shrinks hitbox so touches feel fair
 
