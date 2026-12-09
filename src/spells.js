@@ -87,10 +87,18 @@ class Projectile {
       this.done = true;
       return;
     }
-    for (const w of walls) {
-      if (rectsOverlap(box, w)) {
+    if (walls instanceof WallSpatialIndex) {
+      if (walls.overlaps(box.x, box.y, box.width, box.height)) {
         this.done = true;
         return;
+      }
+    } else {
+      for (const w of walls) {
+        if (PERFORMANCE_METRICS.enabled) PERFORMANCE_METRICS.collisionChecks += 1;
+        if (rectsOverlap(box, w)) {
+          this.done = true;
+          return;
+        }
       }
     }
     for (const e of enemies) {
@@ -172,6 +180,7 @@ class SpellWall {
 class SpellManager {
   constructor() {
     this.spells = [];
+    this.blockingTiles = [];
     this.projectileCooldown = 0;
     this.wallCooldown = 0;
   }
@@ -201,18 +210,25 @@ class SpellManager {
   update(walls, enemies) {
     if (this.projectileCooldown > 0) this.projectileCooldown -= 1;
     if (this.wallCooldown > 0) this.wallCooldown -= 1;
-    for (const s of this.spells) s.update(walls, enemies);
-    this.spells = this.spells.filter(s => !s.done);
+    let writeIndex = 0;
+    for (const spell of this.spells) {
+      spell.update(walls, enemies);
+      if (!spell.done) {
+        this.spells[writeIndex] = spell;
+        writeIndex += 1;
+      }
+    }
+    this.spells.length = writeIndex;
   }
 
   getBlockingTiles() {
-    const tiles = [];
+    this.blockingTiles.length = 0;
     for (const spell of this.spells) {
       if (spell instanceof SpellWall) {
-        tiles.push(...spell.tiles);
+        for (const tile of spell.tiles) this.blockingTiles.push(tile);
       }
     }
-    return tiles;
+    return this.blockingTiles;
   }
 
   draw() {

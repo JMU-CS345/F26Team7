@@ -135,6 +135,7 @@ function setup() {
     mage_down, mage_up,
     500, 300);
   createCanvas (windowWidth, windowHeight);
+  frameRate(60);
   not_generated = true;
   /*
   DUNGEON VARIABLES
@@ -190,6 +191,58 @@ function draw() {
     drawOverworld();
     break;
   }
+  if (PERFORMANCE_METRICS.enabled) {
+    updatePerformanceMetrics();
+    drawPerformanceOverlay();
+  }
+}
+
+function updatePerformanceMetrics() {
+  const metrics = PERFORMANCE_METRICS;
+  const now = performance.now();
+  if (metrics.sampleStart === 0) metrics.sampleStart = now;
+  metrics.frames += 1;
+  metrics.frameTimeTotal += Math.max(0, deltaTime);
+  const elapsed = now - metrics.sampleStart;
+  if (elapsed < 1000) return;
+
+  const sampleSeconds = elapsed / 1000;
+  metrics.fps = metrics.frames / sampleSeconds;
+  metrics.averageFrameTime = metrics.frameTimeTotal / metrics.frames;
+  metrics.collisionChecksPerSecond = metrics.collisionChecks / sampleSeconds;
+  metrics.pathCalculationsPerSecond = metrics.pathCalculations / sampleSeconds;
+  metrics.pathfindingMsPerSecond = metrics.pathfindingMs / sampleSeconds;
+  metrics.enemyAiMsPerSecond = metrics.enemyAiMs / sampleSeconds;
+  metrics.collisionChecks = 0;
+  metrics.pathCalculations = 0;
+  metrics.pathfindingMs = 0;
+  metrics.enemyAiMs = 0;
+  metrics.frames = 0;
+  metrics.frameTimeTotal = 0;
+  metrics.sampleStart = now;
+}
+
+function drawPerformanceOverlay() {
+  const metrics = PERFORMANCE_METRICS;
+  push();
+  resetMatrix();
+  noStroke();
+  fill(12, 12, 20, 220);
+  rect(12, 12, 310, 158, 8);
+  fill(235);
+  textAlign(LEFT, TOP);
+  textSize(13);
+  text(
+    `FPS: ${metrics.fps.toFixed(1)}  Frame: ${metrics.averageFrameTime.toFixed(2)} ms\n` +
+    `Active enemies: ${metrics.activeEnemyCount}\n` +
+    `Path calculations: ${metrics.pathCalculationsPerSecond.toFixed(1)}/s ` +
+      `(${metrics.pathfindingMsPerSecond.toFixed(2)} ms/s)\n` +
+    `Enemy AI: ${metrics.enemyAiMsPerSecond.toFixed(2)} ms/s\n` +
+    `Collision checks: ${metrics.collisionChecksPerSecond.toFixed(0)}/s\n` +
+    `F3: hide performance stats`,
+    22, 21
+  );
+  pop();
 }
 
 // Where the main menu "Play" button sits (same {x, y, width, height} shape as the other buttons).
@@ -688,21 +741,22 @@ function movePlayer(){
 
   updateRoomLock();   // lock/unlock doors before moving, so they block this frame
 
+  const collisionIndex = dungeon.getCollisionIndex();
   if(keyIsDown(UP_ARROW)){
-      player.moveUp(dungeon.getFilledSquares());
+      player.moveUp(collisionIndex);
   }
   else if (keyIsDown(DOWN_ARROW)) {
-    player.moveDown(dungeon.getFilledSquares());
+    player.moveDown(collisionIndex);
   }
   else if(keyIsDown(RIGHT_ARROW)){
-      player.moveRight(dungeon.getFilledSquares());
+      player.moveRight(collisionIndex);
   }
   else if (keyIsDown(LEFT_ARROW)) {
-    player.moveLeft(dungeon.getFilledSquares());
+    player.moveLeft(collisionIndex);
     
   }
     player.update();
-    player.updateSwing(enemyManager.getLivingEnemies());
+    player.updateSwing(enemyManager.enemies);
   const cx = player.getXPos() + 25;
   const cy = player.getYPos() + 25;
   const door = dungeon.isLocked() ? null : dungeon.getDoorAt(cx, cy);
@@ -1465,8 +1519,8 @@ function level1() {
   drawConsumptionProgress();
   const dungeonWalls = dungeon.getFilledSquares();
   const spellWalls = spellManager.getBlockingTiles();
-  enemyManager.update(dungeonWalls.concat(spellWalls), player);
-  spellManager.update(dungeon.getFilledSquares(), enemyManager.enemies);
+  enemyManager.update(dungeonWalls, player, deltaTime, spellWalls);
+  spellManager.update(dungeon.getCollisionIndex(), enemyManager.enemies);
   enemyManager.removeDead();
   if (dungeon.map === previousRoomMap) {
     enemyManager.collectGoldNearby(player, previousPlayerPosition);
@@ -1659,6 +1713,20 @@ function returnToMainMenu() {
 }
 
 function keyPressed(event) {
+  if (scene_num === 2 && keyCode === 114) {
+    if (event && event.repeat) return false;
+    PERFORMANCE_METRICS.enabled = !PERFORMANCE_METRICS.enabled;
+    PERFORMANCE_METRICS.sampleStart = performance.now();
+    PERFORMANCE_METRICS.frames = 0;
+    PERFORMANCE_METRICS.frameTimeTotal = 0;
+    PERFORMANCE_METRICS.collisionChecks = 0;
+    PERFORMANCE_METRICS.pathCalculations = 0;
+    PERFORMANCE_METRICS.pathfindingMs = 0;
+    PERFORMANCE_METRICS.pathfindingMsPerSecond = 0;
+    PERFORMANCE_METRICS.enemyAiMs = 0;
+    return false;
+  }
+
   if (scene_num === SAFE_TOWN_SCENE) {
     const pressedKey = typeof key === "string" ? key.toLowerCase() : "";
     if (shopOpen) {

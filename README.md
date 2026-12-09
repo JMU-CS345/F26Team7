@@ -20,3 +20,7 @@ melee damage per purchase, Vitality adds 20 maximum and current health, and
 Agility adds 10% of the base movement speed. Upgrade prices increase by 25%
 per purchase, rounded up. Dying removes your carried gold and all uncollected
 dungeon drops; purchased upgrades are kept.
+
+Press **F3** while in a dungeon to toggle the performance overlay. It reports
+FPS, average frame time, active enemies, path calculations, enemy AI time, and
+collision checks.

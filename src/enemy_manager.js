@@ -23,6 +23,7 @@ class EnemyManager {
     this.hitCooldown = 0;          // frames of invulnerability left after a hit
     this.hitCooldownFrames = 45;   // ~0.75 sec at 60 fps, so one touch isn't 60 hits/sec
     this.minSpawnDistance = 200;   // never spawn right on top of the player
+    this.wallIndex = new WallSpatialIndex();
   }
 
   clear() {
@@ -88,23 +89,39 @@ class EnemyManager {
   }
 
   // Call every frame while playing.
-  update(walls, player) {
+  update(walls, player, dt = 1000 / 60, additionalWalls = []) {
+    const frameScale = Math.min(dt, 50) / (1000 / 60);
+    const aiStart = PERFORMANCE_METRICS.enabled ? performance.now() : 0;
+    this.wallIndex.rebuild(walls, additionalWalls);
     if (this.hitCooldown > 0) {
-      this.hitCooldown -= 1;
+      this.hitCooldown = Math.max(0, this.hitCooldown - frameScale);
     }
+    let activeEnemyCount = 0;
     for (const enemy of this.enemies) {
       if (enemy.isDead()) {
-        enemy.updateDeath();           // dead enemies freeze and play the death animation
+        enemy.updateDeath(frameScale); // dead enemies freeze and play the death animation
         continue;
       }
-      enemy.updateStatus();            // burn damage / slow timers
+      enemy.updateStatus(frameScale);  // burn damage / slow timers
       if (enemy.isDead()) continue;    // burned to death this frame
-      enemy.update(walls, player);
+      activeEnemyCount += 1;
+      enemy.aiElapsedMs += Math.min(dt, 50);
+      const dx = enemy.x - player.getXPos();
+      const dy = enemy.y - player.getYPos();
+      const farAway = dx * dx + dy * dy > 450 * 450;
+      if (farAway && enemy.aiElapsedMs < 1000 / 30) continue;
+      const enemyDt = Math.min(enemy.aiElapsedMs, 50);
+      enemy.aiElapsedMs -= enemyDt;
+      enemy.update(this.wallIndex, player, enemyDt);
       if (this.hitCooldown === 0 && enemy.canDamage() && enemy.touchesPlayer(player)) {
         player.takeDamage(enemy.damage);
         enemy.onHitPlayer(player);
         this.hitCooldown = this.hitCooldownFrames;
       }
+    }
+    if (PERFORMANCE_METRICS.enabled) {
+      PERFORMANCE_METRICS.activeEnemyCount = activeEnemyCount;
+      PERFORMANCE_METRICS.enemyAiMs += performance.now() - aiStart;
     }
   }
 
@@ -119,16 +136,22 @@ class EnemyManager {
 
   // Remove enemies whose death animation has finished.
   removeDead() {
+    let writeIndex = 0;
     for (const enemy of this.enemies) {
-      if (!enemy.isDead() || enemy.goldRewarded) continue;
-      enemy.goldRewarded = true;
-      this.goldDrops.push({
-        x: enemy.x,
-        y: enemy.y,
-        amount: enemy.goldReward
-      });
+      if (enemy.isDead() && !enemy.goldRewarded) {
+        enemy.goldRewarded = true;
+        this.goldDrops.push({
+          x: enemy.x,
+          y: enemy.y,
+          amount: enemy.goldReward
+        });
+      }
+      if (!enemy.isGone()) {
+        this.enemies[writeIndex] = enemy;
+        writeIndex += 1;
+      }
     }
-    this.enemies = this.enemies.filter(e => !e.isGone());
+    this.enemies.length = writeIndex;
   }
 
   collectGoldNearby(player, previousPosition) {
@@ -139,19 +162,26 @@ class EnemyManager {
     const previousX = previousPosition.x + 25;
     const previousY = previousPosition.y + 25;
     let collected = 0;
-    this.goldDrops = this.goldDrops.filter(drop => {
+    let writeIndex = 0;
+    for (const drop of this.goldDrops) {
       const distance = Math.hypot(drop.x + 25 - px, drop.y + 25 - py);
       const previousDistance = Math.hypot(
         drop.x + 25 - previousX,
         drop.y + 25 - previousY
       );
       if (distance > GOLD_PICKUP_RADIUS || distance >= previousDistance) {
-        return true;
+        this.goldDrops[writeIndex] = drop;
+        writeIndex += 1;
+        continue;
       }
-      if (!player.addGold(drop.amount)) return true;
+      if (!player.addGold(drop.amount)) {
+        this.goldDrops[writeIndex] = drop;
+        writeIndex += 1;
+        continue;
+      }
       collected += 1;
-      return false;
-    });
+    }
+    this.goldDrops.length = writeIndex;
     if (this.currentRoomState) {
       this.currentRoomState.goldDrops = this.goldDrops;
     }

@@ -17,6 +17,80 @@ const STATUS_TINTS = {
   slow: { color: [70, 150, 255], amount: 0.4 }
 };
 
+const PERFORMANCE_METRICS = {
+  enabled: false,
+  collisionChecks: 0,
+  pathCalculations: 0,
+  pathfindingMs: 0,
+  pathfindingMsPerSecond: 0,
+  enemyAiMs: 0,
+  sampleStart: 0,
+  frames: 0,
+  frameTimeTotal: 0,
+  fps: 0,
+  averageFrameTime: 0,
+  collisionChecksPerSecond: 0,
+  pathCalculationsPerSecond: 0,
+  enemyAiMsPerSecond: 0,
+  activeEnemyCount: 0
+};
+
+class WallSpatialIndex {
+  constructor() {
+    this.cellSize = ROOM_TILE;
+    this.cols = ROOM_COLS;
+    this.rows = ROOM_ROWS;
+    this.cells = Array.from({ length: this.cols * this.rows }, () => []);
+  }
+
+  rebuild(walls, additionalWalls = []) {
+    for (const cell of this.cells) cell.length = 0;
+    this.addWalls(walls);
+    this.addWalls(additionalWalls);
+    return this;
+  }
+
+  addWalls(walls) {
+    for (const wall of walls) {
+      if (!wall || wall.width <= 0 || wall.height <= 0) continue;
+      const minCol = Math.max(0, Math.floor(wall.x / this.cellSize));
+      const maxCol = Math.min(this.cols - 1,
+        Math.floor((wall.x + wall.width - 0.001) / this.cellSize));
+      const minRow = Math.max(0, Math.floor(wall.y / this.cellSize));
+      const maxRow = Math.min(this.rows - 1,
+        Math.floor((wall.y + wall.height - 0.001) / this.cellSize));
+      for (let row = minRow; row <= maxRow; row++) {
+        for (let col = minCol; col <= maxCol; col++) {
+          this.cells[row * this.cols + col].push(wall);
+        }
+      }
+    }
+  }
+
+  overlaps(x, y, width, height) {
+    if (width <= 0 || height <= 0) return false;
+    const minCol = Math.max(0, Math.floor(x / this.cellSize));
+    const maxCol = Math.min(this.cols - 1,
+      Math.floor((x + width - 0.001) / this.cellSize));
+    const minRow = Math.max(0, Math.floor(y / this.cellSize));
+    const maxRow = Math.min(this.rows - 1,
+      Math.floor((y + height - 0.001) / this.cellSize));
+    for (let row = minRow; row <= maxRow; row++) {
+      for (let col = minCol; col <= maxCol; col++) {
+        const cell = this.cells[row * this.cols + col];
+        for (const wall of cell) {
+          if (PERFORMANCE_METRICS.enabled) PERFORMANCE_METRICS.collisionChecks += 1;
+          if (x < wall.x + wall.width && x + width > wall.x &&
+              y < wall.y + wall.height && y + height > wall.y) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+}
+
 class Enemy {
   // frames   : array of p5 images used for the walk animation
   // x, y     : top-left position (room coordinates, same as the player)
@@ -55,6 +129,7 @@ class Enemy {
     this.dx = 0;
     this.dy = 0;
     this.turnTimer = 0;
+    this.aiElapsedMs = 0;
     this.pickNewDirection();
   }
 
@@ -72,15 +147,17 @@ class Enemy {
 
   // walls  = dungeon.getFilledSquares() (array of Rectangle)
   // player = the Player (wanderers like Jerry ignore it, chasers like Spider use it)
-  update(walls, player) {
-    this.turnTimer -= 1;
+  update(walls, player, dt = 1000 / 60) {
+    const frameScale = Math.min(dt, 50) / (1000 / 60);
+    this.turnTimer -= frameScale;
     if (this.turnTimer <= 0) {
       this.pickNewDirection();
     }
 
     if (this.dx !== 0 || this.dy !== 0) {
-      const newX = this.x + this.dx * this.speed * this.getSpeedMultiplier();
-      const newY = this.y + this.dy * this.speed * this.getSpeedMultiplier();
+      const movement = this.speed * this.getSpeedMultiplier() * frameScale;
+      const newX = this.x + this.dx * movement;
+      const newY = this.y + this.dy * movement;
       if (this.isBlocked(newX, newY, walls)) {
         this.pickNewDirection();          // hit a wall -> turn somewhere else
       } else {
@@ -89,7 +166,7 @@ class Enemy {
       }
 
       // only animate while actually walking
-      this.frameTick += 1;
+      this.frameTick += frameScale;
       if (this.frameTick >= this.frameInterval) {
         this.frameTick = 0;
         this.frameIndex = (this.frameIndex + 1) % this.frames.length;
@@ -107,8 +184,12 @@ class Enemy {
     const hx = px + inset;
     const hy = py + inset;
     const hs = this.size - inset * 2;
+    if (walls instanceof WallSpatialIndex) {
+      return walls.overlaps(hx, hy, hs, hs);
+    }
     for (let i = 0; i < walls.length; i++) {
       const w = walls[i];
+      if (PERFORMANCE_METRICS.enabled) PERFORMANCE_METRICS.collisionChecks += 1;
       if (hx < w.x + w.width && hx + hs > w.x &&
           hy < w.y + w.height && hy + hs > w.y) {
         return true;
@@ -155,17 +236,17 @@ class Enemy {
   }
 
   // EnemyManager calls this every frame for living enemies
-  updateStatus() {
+  updateStatus(frameScale = 1) {
     if (this.burnTimer > 0) {
-      this.burnTimer -= 1;
-      this.burnTick -= 1;
+      this.burnTimer -= frameScale;
+      this.burnTick -= frameScale;
       if (this.burnTick <= 0) {
         this.takeDamage(this.burnDamage);
         this.burnTick = this.burnTickFrames;
       }
     }
     if (this.slowTimer > 0) {
-      this.slowTimer -= 1;
+      this.slowTimer -= frameScale;
     }
   }
 
@@ -216,9 +297,9 @@ class Enemy {
   }
 
   // counts down the death animation (EnemyManager calls this every frame for dead enemies)
-  updateDeath() {
+  updateDeath(frameScale = 1) {
     if (this.deathTimer > 0) {
-      this.deathTimer -= 1;
+      this.deathTimer -= frameScale;
     }
   }
 

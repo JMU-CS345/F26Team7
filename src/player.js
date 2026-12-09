@@ -60,9 +60,15 @@ class Player {
         const right = nx + 50 - HITBOX_INSET;
         const top = ny + HITBOX_INSET;
         const bottom = ny + 50 - HITBOX_INSET;
+        if (map_of_squares instanceof WallSpatialIndex) {
+            return map_of_squares.overlaps(
+                left, top, right - left, bottom - top
+            );
+        }
         for (let i = 0; i < map_of_squares.length; i++) {
             const wx = map_of_squares[i].getX();
             const wy = map_of_squares[i].getY();
+            if (PERFORMANCE_METRICS.enabled) PERFORMANCE_METRICS.collisionChecks += 1;
             if (right > wx && left < wx + 50 && bottom > wy && top < wy + 50) {
                 return true;
             }
@@ -291,6 +297,7 @@ class Player {
             this.swingHitDone = true;
             const box = this.getSwingHitbox();
             for (const enemy of enemies) {
+                if (typeof enemy.isDead === "function" && enemy.isDead()) continue;
                 const e = enemy.getHitbox();
                 if (box.x < e.x + e.width && box.x + box.width > e.x &&
                     box.y < e.y + e.height && box.y + box.height > e.y) {
