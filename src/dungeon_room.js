@@ -45,6 +45,9 @@ class DungeonRoom {
     this.locked_squares = [];
     this.map = [];
     this.all_filled_squares = [];
+    this.openCollisionIndex = null;
+    this.lockedCollisionIndex = null;
+    this.backgroundGraphics = null;
     this.generate();
   }
 
@@ -103,11 +106,33 @@ class DungeonRoom {
   }
 
   drawDungeon() {
-    for (let i = 0; i < ROOM_ROWS; i++) {
-      for (let j = 0; j < ROOM_COLS; j++) {
-        const t = this.map[i][j];
-        const img = t === 1 ? this.wall : t === 2 ? this.wall_dirty : this.floor;
-        image(img, j * ROOM_TILE, i * ROOM_TILE, ROOM_TILE, ROOM_TILE);
+    if (!this.backgroundGraphics &&
+        this.floor && this.floor.width > 1 &&
+        this.wall && this.wall.width > 1 &&
+        this.wall_dirty && this.wall_dirty.width > 1) {
+      this.backgroundGraphics = createGraphics(
+        ROOM_COLS * ROOM_TILE, ROOM_ROWS * ROOM_TILE
+      );
+      for (let i = 0; i < ROOM_ROWS; i++) {
+        for (let j = 0; j < ROOM_COLS; j++) {
+          const t = this.map[i][j];
+          const img = t === 1 ? this.wall : t === 2 ? this.wall_dirty : this.floor;
+          this.backgroundGraphics.image(
+            img, j * ROOM_TILE, i * ROOM_TILE, ROOM_TILE, ROOM_TILE
+          );
+        }
+      }
+    }
+
+    if (this.backgroundGraphics) {
+      image(this.backgroundGraphics, 0, 0);
+    } else {
+      for (let i = 0; i < ROOM_ROWS; i++) {
+        for (let j = 0; j < ROOM_COLS; j++) {
+          const t = this.map[i][j];
+          const img = t === 1 ? this.wall : t === 2 ? this.wall_dirty : this.floor;
+          image(img, j * ROOM_TILE, i * ROOM_TILE, ROOM_TILE, ROOM_TILE);
+        }
       }
     }
     push();
@@ -131,6 +156,23 @@ class DungeonRoom {
 
   // walls, plus the doors while the room is locked
   getFilledSquares() { return this.locked ? this.locked_squares : this.all_filled_squares; }
+
+  getCollisionIndex() {
+    if (!this.openCollisionIndex) {
+      this.openCollisionIndex = new WallSpatialIndex().rebuild(this.all_filled_squares);
+    }
+    if (!this.lockedCollisionIndex) {
+      this.lockedCollisionIndex = new WallSpatialIndex().rebuild(this.locked_squares);
+    }
+    return this.locked ? this.lockedCollisionIndex : this.openCollisionIndex;
+  }
+
+  dispose() {
+    if (this.backgroundGraphics) {
+      this.backgroundGraphics.remove();
+      this.backgroundGraphics = null;
+    }
+  }
 
   // locked = doors are closed (enemies still alive)
   setLocked(value) { this.locked = Boolean(value); }
@@ -299,6 +341,14 @@ class DungeonLevel {
 
   currentRoom() {
     return this.getRoom(this.currentR, this.currentC);
+  }
+
+  dispose() {
+    for (const row of this.rooms) {
+      for (const room of row) {
+        if (room) room.dispose();
+      }
+    }
   }
 
   // walk through door dir ("N"/"S"/"W"/"E"); returns the room you arrive in
