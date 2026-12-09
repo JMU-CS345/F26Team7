@@ -92,7 +92,7 @@ let inventoryProgress = 0;
 let inventorySelection = { kind: "weapon", id: "melee" };
 let level;          // current DungeonLevel (grid of rooms)
 let dungeon;        // the room the player is standing in
-let levelNum = 2;//change back to 1
+let levelNum = 1;//change back to 1
 // Level order: 1..3 are ordinary dungeons, then a long corridor, then the boss room, then the overworld.
 const LEVELS_BEFORE_BOSS = 1;
 const CORRIDOR_LEVEL = LEVELS_BEFORE_BOSS + 1;
@@ -185,6 +185,9 @@ function draw() {
     break;
     case SAFE_TOWN_SCENE:
     drawSafeTown();
+    break;
+    case OVERWORLD_SCENE:
+    drawOverworld();
     break;
   }
 }
@@ -712,10 +715,14 @@ function movePlayer(){
     updateRoomLock();
   }
   else if (!dungeon.isLocked() && dungeon.isAtExitDoor(cx, cy)){
-    levelNum += 1;
-    player.setPosition(500, 300);
-    shopOpen = false;
-    scene_num = SAFE_TOWN_SCENE;
+    if (levelNum >= LEVELS_BEFORE_BOSS) {
+      startLevel(levelNum + 1);        // corridor -> boss room -> overworld: straight through, no town
+    } else {
+      levelNum += 1;                   // ordinary levels: back to the safe town first
+      player.setPosition(500, 300);
+      shopOpen = false;
+      scene_num = SAFE_TOWN_SCENE;
+    }
   }
   player.draw();
 }

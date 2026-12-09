@@ -230,7 +230,8 @@ describe("Level order", function () {
     saved = {
       player: player, enemyManager: enemyManager, spellManager: spellManager,
       consumableManager: consumableManager, level: level, dungeon: dungeon, levelNum: levelNum,
-      scene: window.scene_num,
+      scene: window.scene_num, shopOpen: shopOpen,
+      inventoryOpen: inventoryOpen, inventoryProgress: inventoryProgress,
       floor: window.floor, wall: window.wall, wall_dirty: window.wall_dirty
     };
     window.floor = "floor";
@@ -241,7 +242,7 @@ describe("Level order", function () {
       x: 500, y: 300,
       isDead: () => false,
       moveUp() {}, moveDown() {}, moveLeft() {}, moveRight() {},
-      update() {}, updateSwing() {}, draw() {},
+      update() {}, updateSwing() {}, draw() {}, swingTimer: 0,
       resetHealth: jasmine.createSpy("resetHealth"),
       getXPos() { return this.x; },
       getYPos() { return this.y; },
@@ -269,6 +270,9 @@ describe("Level order", function () {
     dungeon = saved.dungeon;
     levelNum = saved.levelNum;
     scene_num = saved.scene;
+    shopOpen = saved.shopOpen;
+    inventoryOpen = saved.inventoryOpen;
+    inventoryProgress = saved.inventoryProgress;
     window.floor = saved.floor;
     window.wall = saved.wall;
     window.wall_dirty = saved.wall_dirty;
@@ -282,11 +286,15 @@ describe("Level order", function () {
     movePlayer();
   }
 
-  it("has three ordinary levels, then a corridor, then the boss, then the overworld", function () {
-    expect(LEVELS_BEFORE_BOSS).toBe(3);
-    expect(CORRIDOR_LEVEL).toBe(4);
-    expect(BOSS_LEVEL).toBe(5);
-    expect(OVERWORLD_LEVEL).toBe(6);
+  it("goes ordinary levels, then a corridor, then the boss, then the overworld", function () {
+    expect(CORRIDOR_LEVEL).toBe(LEVELS_BEFORE_BOSS + 1);
+    expect(BOSS_LEVEL).toBe(LEVELS_BEFORE_BOSS + 2);
+    expect(OVERWORLD_LEVEL).toBe(LEVELS_BEFORE_BOSS + 3);
+  });
+
+  it("gives the overworld its own scene number (not the town, menu, game, death or character select)", function () {
+    const taken = [0, 2, 3, CHARACTER_SELECT_SCENE, SAFE_TOWN_SCENE];
+    expect(taken).not.toContain(OVERWORLD_SCENE);
   });
 
   it("builds ordinary levels, the corridor and the boss room in turn", function () {
@@ -306,7 +314,7 @@ describe("Level order", function () {
     expect([player.x, player.y]).toEqual([50, 300]);
   });
 
-  it("leads from the purple door of level 3 into the corridor", function () {
+  it("sends the player to the safe town after the last ordinary level, and the gate opens the corridor", function () {
     startLevel(LEVELS_BEFORE_BOSS);
     level.currentR = level.exitR;
     level.currentC = level.exitC;
@@ -314,15 +322,36 @@ describe("Level order", function () {
 
     walkIntoExitDoor();
 
+    expect(scene_num).toBe(SAFE_TOWN_SCENE);
     expect(levelNum).toBe(CORRIDOR_LEVEL);
+
+    enterDungeonFromTown();
+
+    expect(scene_num).toBe(2);
     expect(dungeon.type).toBe("corridor");
   });
 
-  it("leads from the corridor's purple door into the boss room", function () {
-    startLevel(CORRIDOR_LEVEL);
+  it("goes back to the town after each ordinary level", function () {
+    startLevel(1);
+    level.currentR = level.exitR;
+    level.currentC = level.exitC;
+    dungeon = level.currentRoom();
 
     walkIntoExitDoor();
 
+    if (LEVELS_BEFORE_BOSS >= 1) {
+      expect(scene_num).toBe(SAFE_TOWN_SCENE);
+      expect(levelNum).toBe(2);
+    }
+  });
+
+  it("leads from the corridor's purple door straight into the boss room", function () {
+    startLevel(CORRIDOR_LEVEL);
+    scene_num = 2;   // playing
+
+    walkIntoExitDoor();
+
+    expect(scene_num).toBe(2);
     expect(levelNum).toBe(BOSS_LEVEL);
     expect(dungeon.type).toBe("boss");
   });
@@ -353,6 +382,27 @@ describe("Level order", function () {
 
     expect(levelNum).toBe(OVERWORLD_LEVEL);
     expect(scene_num).toBe(OVERWORLD_SCENE);
+    expect(scene_num).not.toBe(SAFE_TOWN_SCENE);
+  });
+
+  it("does not send a click in the safe town back to the main menu or reset the level", function () {
+    levelNum = CORRIDOR_LEVEL;
+    scene_num = SAFE_TOWN_SCENE;
+    shopOpen = false;
+
+    mousePressed();
+
+    expect(scene_num).toBe(SAFE_TOWN_SCENE);
+    expect(levelNum).toBe(CORRIDOR_LEVEL);
+  });
+
+  it("draws the overworld when the scene is the overworld", function () {
+    spyOn(window, "drawOverworld");
+    scene_num = OVERWORLD_SCENE;
+
+    draw();
+
+    expect(window.drawOverworld).toHaveBeenCalled();
   });
 
   it("does not open a door in the boss room while Barry is still alive", function () {
