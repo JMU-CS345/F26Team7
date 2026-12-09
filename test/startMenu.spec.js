@@ -1,41 +1,41 @@
-describe("Start Menu Video & Input", function() {
-  let mockVideo;
+describe("Starting after character selection", function() {
+  let savedPlayer;
+  let savedScene;
+  let savedCharacter;
+  let savedShopOpen;
 
   beforeEach(function() {
-    // 1. Create a lightweight mock element to act as the p5 video
-    mockVideo = {
-      elt: document.createElement('video'),
-      play: function() {},
-      pause: function() {},
-      hide: function() {},
-      loop: function() {}
+    savedPlayer = player;
+    savedScene = scene_num;
+    savedCharacter = selectedCharacter;
+    savedShopOpen = shopOpen;
+    player = {
+      setOutfit: jasmine.createSpy("setOutfit"),
+      setPosition: jasmine.createSpy("setPosition"),
+      swingTimer: 1
     };
-
-    // 2. Intercept video playback globally so headless browsers / GitHub Actions won't fail
-    spyOn(HTMLMediaElement.prototype, 'play').and.returnValue(Promise.resolve());
-    spyOn(HTMLMediaElement.prototype, 'load').and.returnValue(Promise.resolve());
-
-    // 3. Spy on your p5 video methods
-    spyOn(mockVideo, 'play').and.callThrough();
+    selectedCharacter = 0;
+    scene_num = CHARACTER_SELECT_SCENE;
   });
 
   afterEach(function() {
-    // Clean up any video tags appended to the DOM after each spec
-    const videos = document.querySelectorAll('video');
-    videos.forEach(v => v.remove());
+    player = savedPlayer;
+    scene_num = savedScene;
+    selectedCharacter = savedCharacter;
+    shopOpen = savedShopOpen;
   });
 
-  it("should attempt to play the MP4 intro video when start menu input is received", function() {
-    // Simulate player input on the start menu
-    let inputReceived = true;
+  it("starts the safe town directly", function() {
+    startGame();
 
-    if (inputReceived) {
-      mockVideo.play();
-    }
-
-    expect(mockVideo.play).toHaveBeenCalled();
+    expect(player.setOutfit).toHaveBeenCalledWith(
+      ELEMENTS[selectedCharacter].hatImg,
+      ELEMENTS[selectedCharacter].robeImg
+    );
+    expect(player.setPosition).toHaveBeenCalledWith(500, 300);
+    expect(player.swingTimer).toBe(0);
+    expect(scene_num).toBe(SAFE_TOWN_SCENE);
   });
-
 });
 
 describe("Main menu Play button", function() {
