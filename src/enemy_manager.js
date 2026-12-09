@@ -50,6 +50,15 @@ class EnemyManager {
       return;                      // already cleared: monsters never respawn
     }
 
+    // nothing to fight in the corridor; the boss room holds only Barry
+    if (dungeon.type === "corridor") {
+      return;
+    }
+    if (dungeon.type === "boss") {
+      this.enemies.push(new Barry(450, 120));
+      return;
+    }
+
     // collect every empty floor tile that is far enough from the player
     const px = player.getXPos() + 25;
     const py = player.getYPos() + 25;
