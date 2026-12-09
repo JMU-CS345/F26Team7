@@ -91,7 +91,12 @@ let inventoryProgress = 0;
 let inventorySelection = { kind: "weapon", id: "melee" };
 let level;          // current DungeonLevel (grid of rooms)
 let dungeon;        // the room the player is standing in
-let levelNum = 1;
+let levelNum = 2;//change back to 1
+// Level order: 1..3 are ordinary dungeons, then a long corridor, then the boss room, then the overworld.
+const LEVELS_BEFORE_BOSS = 1;
+const CORRIDOR_LEVEL = LEVELS_BEFORE_BOSS + 1;
+const BOSS_LEVEL = LEVELS_BEFORE_BOSS + 2;
+const OVERWORLD_LEVEL = LEVELS_BEFORE_BOSS + 3;
 const PROJECTILE_KEY = "2";   // fireball / icicle / rock
 const WALL_KEY = "3";         // fire wall / ice wall / tree wall
 const MELEE_KEY = "1";
@@ -143,6 +148,7 @@ function setup() {
   */
   Jerry.loadAssets();  // add one line like this per new enemy type
   Spider.loadAssets();
+  Barry.loadAssets();
   enemyManager = new EnemyManager();
   loadElementAssets();
   spellManager = new SpellManager();
@@ -177,6 +183,9 @@ function draw() {
     break;
     case CHARACTER_SELECT_SCENE:
     drawCharacterSelect();
+    break;
+    case OVERWORLD_SCENE:
+    drawOverworld();
     break;
   }
 }
@@ -357,9 +366,17 @@ function startLevel1() {
 // Builds a fresh level (new random-walk layout) and drops the player in its start room.
 function startLevel(n) {
   levelNum = n;
-  level = new DungeonLevel(levelNum, floor, wall, wall_dirty);
+  if (levelNum >= OVERWORLD_LEVEL) {
+    startOverworld();                    // overworld.js (placeholder)
+    return;
+  }
+  const kind = levelNum === CORRIDOR_LEVEL ? "corridor" : levelNum === BOSS_LEVEL ? "boss" : "normal";
+  level = new DungeonLevel(levelNum, floor, wall, wall_dirty, kind);
   dungeon = level.currentRoom();
-  player.setPosition(500, 300);
+  // corridor: start at its west end; boss room: enter from the west; otherwise the middle
+  const spawn = kind === "corridor" ? { x: 50, y: 100 } :
+    kind === "boss" ? { x: 50, y: 300 } : { x: 500, y: 300 };
+  player.setPosition(spawn.x, spawn.y);
   enemyManager.spawnForRoom(dungeon, player);
   consumableManager.spawnForRoom(dungeon, player);
   spellManager.clear();
@@ -373,6 +390,10 @@ function updateRoomLock() {
   dungeon.setLocked(hasEnemies);
   if (!hasEnemies && !dungeon.isCurrentRoomCleared()) {
     dungeon.markCurrentRoomCleared();
+  }
+  // boss defeated: open the door to the overworld
+  if (!hasEnemies && dungeon.type === "boss" && !dungeon.exitDir) {
+    dungeon.addExitDoor("E");
   }
 }
 
@@ -1273,6 +1294,7 @@ function updatePlayer(dt) {
 
 function restartGame() {
   player.resetHealth();
+  consumableManager.clearInventory();
   player.x = width / 2 - 25;
   player.y = height / 2 - 25;
   player.current_image = 0;
@@ -1339,6 +1361,10 @@ function keyPressed() {
 }
 
 function mousePressed() {
+  if (scene_num === OVERWORLD_SCENE) {
+    returnToMainMenu();      // placeholder: click anywhere to leave the overworld
+    return;
+  }
   if (scene_num === 0) {
     pressMainMenuPlayButton();
     return;
