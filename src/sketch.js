@@ -14,15 +14,15 @@ const CONFIG = {
   canvasH: 540,
 
   assets: {
-    menuBackground: "assets/menu_background.png", // 960x540
-    playButton:     "assets/play_button.png",     // optional
-    playButtonHover:"assets/play_button_hover.png", // optional
-    level1Background: "assets/level1_background.png", // optional
-    playerFrame1: "assets/player_1.png", // optional; walking frame 1
-    playerFrame2: "assets/player_2.png", // optional walking frame 2
+    menuBackground: "assets/gui/menu_background.png", // 960x540
+    playButton:     "assets/gui/StartButton.png",
+    playButtonHover: null,
+    level1Background: "assets/Axe_Town_Items/grass.png",
+    playerFrame1: "assets/Axe_Town_Items/Mage front (3).png",
+    playerFrame2: "assets/Axe_Town_Items/Mage back (3).png",
     font: null, // e.g. "assets/MyFont.ttf"
-    wallTile:      "assets/wall.jpeg",
-    dirtyWallTile: "assets/dirtyWall.jpeg",
+    wallTile:      "assets/env/wall.png",
+    dirtyWallTile: "assets/env/wall_dirty.PNG",
   },
 
   // Layout (positions are centers, in canvas pixels)
@@ -87,6 +87,7 @@ let meleeWeaponImage;
 let shopOpen = false;
 let shopMessage = "Welcome, adventurer. A little gold today may save your life tomorrow.";
 let safeTownWalls = [];
+let safeTownGrass;
 let inventoryOpen = false;
 let inventoryProgress = 0;
 let inventorySelection = { kind: "weapon", id: "melee" };
@@ -143,6 +144,7 @@ function setup() {
   wall = loadImage ('assets/env/wall.png');
   wall_dirty = loadImage ('assets/env/wall_dirty.PNG');
   floor = loadImage ('assets/env/floor.PNG');
+  safeTownGrass = loadImage(CONFIG.assets.level1Background);
   buildSafeTownWalls();
   // the level and its rooms are built in startLevel() the first time level1() runs
   /*
@@ -158,10 +160,10 @@ function setup() {
   loadConsumableAssets();
   meleeWeaponImage = loadImage("assets/player_actions/Mage_front_attack1.png");
   player.setAttackFrames({
-    left:  [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")],
-    right: [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")],
+    left:  [loadImage("assets/player_actions/Mage_left_attack1.png"), loadImage("assets/player_actions/Mage_left_attack2.png")],
+    right: [loadImage("assets/player_actions/Mage_right_attack1 .png"), loadImage("assets/player_actions/Mage_right_attack2.png")],
     down:  [loadImage("assets/player_actions/Mage_front_attack1.png"), loadImage("assets/player_actions/Mage_front_attack2.png")],
-    up:    [loadImage("assets/player_actions/FILE1.png"), loadImage("assets/player_actions/FILE2.png")]
+    up:    [loadImage("assets/player_actions/Mage_back_attack1.png"), loadImage("assets/player_actions/Mage_back_attack2.png")]
   });
   player.restoreProgression(loadPlayerProfile());
 }
@@ -369,6 +371,8 @@ function drawSafeTown() {
   push();
   rectMode(CORNER);
   scale(width / 1000, height / 600);
+  const grassLoaded = safeTownGrass && safeTownGrass.width > 0;
+  if (grassLoaded) image(safeTownGrass, 0, 0, 1000, 600);
   for (let row = 0; row < ROOM_ROWS; row++) {
     for (let col = 0; col < ROOM_COLS; col++) {
       const x = col * ROOM_TILE;
@@ -376,7 +380,7 @@ function drawSafeTown() {
       const isShopFloor = row >= 2 && row <= 4 && col >= 15 && col <= 17;
       if (isShopFloor) {
         drawShopWoodTile(x, y);
-      } else {
+      } else if (!grassLoaded) {
         drawGrassTile(x, y, row, col);
       }
     }

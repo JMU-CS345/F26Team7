@@ -19,7 +19,7 @@ class Barry extends Enemy {
     Barry.images = {
       right: loadImage("assets/enemies/Barry_Right.png"),
       left: loadImage("assets/enemies/Barry_Left.png"),
-      up: loadImage("assets/enemies/Barry_UP.png"),
+      up: loadImage("assets/enemies/Barry_Up.png"),
     };
   }
 
