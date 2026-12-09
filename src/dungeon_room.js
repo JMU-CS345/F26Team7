@@ -37,7 +37,7 @@ class DungeonRoom {
     this.wall = wall;
     this.wall_dirty = wall_dirty;
     this.doors = doors;   // {N:bool, S:bool, W:bool, E:bool}
-    this.type = type;     // "start" | "hub" | "deadend" | "exit"
+    this.type = type;     // "start" | "hub" | "deadend" | "exit" | "corridor" | "boss"
     this.exitDir = exitDir; // wall holding the purple exit door (exit room only)
     this.cleared = false;   // set once every enemy in the room is dead
     this.locked = false;    // true while enemies are alive: doors become solid
@@ -49,7 +49,7 @@ class DungeonRoom {
   }
 
   generate() {
-    const wall_probability = 0.15;
+    const wall_probability = this.type === "boss" ? 0 : 0.15;   // the boss arena is an empty room
     const dirty_probability = 0.6;
 
     for (let i = 0; i < ROOM_ROWS; i++) {
@@ -63,6 +63,8 @@ class DungeonRoom {
         }
       }
     }
+
+    if (this.type === "corridor") this.carveCorridor();
 
     // Carve each door plus a clear lane from it to the room's centre,
     // so random walls can never seal a door off.
@@ -80,6 +82,11 @@ class DungeonRoom {
     if (this.exitDir === "W") { for (let j = 0; j <= mc; j++) this.map[mr][j] = 0; this.map[mr][0] = 5; }
     if (this.exitDir === "E") { for (let j = mc; j < ROOM_COLS; j++) this.map[mr][j] = 0; this.map[mr][ROOM_COLS - 1] = 5; }
 
+    this.buildSquares();
+  }
+
+  // wall rectangles (and door rectangles, which turn solid while locked)
+  buildSquares() {
     // wall rectangles only change when the room is generated, so build them once
     this.all_filled_squares = [];
     for (let i = 0; i < ROOM_ROWS; i++) {
@@ -100,6 +107,31 @@ class DungeonRoom {
       }
     }
     this.locked_squares = this.all_filled_squares.concat(this.door_squares);
+  }
+
+  // A long, narrow snake: three one-tile-wide runs joined at alternating ends.
+  // It starts at the top-left (tile row 2, col 1) and ends at the east door (row 6).
+  carveCorridor() {
+    for (let i = 0; i < ROOM_ROWS; i++) {
+      for (let j = 0; j < ROOM_COLS; j++) {
+        this.map[i][j] = Math.random() < 0.6 ? 2 : 1;
+      }
+    }
+    for (let j = 1; j <= ROOM_COLS - 2; j++) {
+      this.map[2][j] = 0;   // east
+      this.map[4][j] = 0;   // west
+      this.map[6][j] = 0;   // east again, ending at the door
+    }
+    this.map[3][ROOM_COLS - 2] = 0;   // joins the first two runs at the east end
+    this.map[5][1] = 0;               // joins the last two runs at the west end
+  }
+
+  // Opens a purple exit door in a wall that is currently solid (used when the boss dies).
+  addExitDoor(dir) {
+    this.exitDir = dir;
+    const d = roomDoorTile(dir);
+    this.map[d.row][d.col] = 5;
+    this.buildSquares();
   }
 
   drawDungeon() {
@@ -168,8 +200,10 @@ class DungeonRoom {
 // The layout is built once in the constructor.
 // ---------------------------------------------------------------
 class DungeonLevel {
-  constructor(levelNum, floor, wall, wall_dirty) {
+  // kind: "normal" (random-walk rooms), "corridor" or "boss" (a single room each)
+  constructor(levelNum, floor, wall, wall_dirty, kind = "normal") {
     this.levelNum = levelNum;
+    this.kind = kind;
     this.floor = floor;
     this.wall = wall;
     this.wall_dirty = wall_dirty;
@@ -193,6 +227,23 @@ class DungeonLevel {
         this.doors[r][c] = { N: false, S: false, W: false, E: false };
         this.rooms[r][c] = null;
       }
+    }
+
+    // corridor / boss levels are one room in the middle of the grid
+    if (this.kind !== "normal") {
+      this.startR = Math.floor(this.rows / 2);
+      this.startC = Math.floor(this.cols / 2);
+      this.layout[this.startR][this.startC] = this.kind;
+      if (this.kind === "corridor") {       // the corridor's far end is a purple door to the boss
+        this.exitR = this.startR;
+        this.exitC = this.startC;
+        this.exitDir = "E";
+      } else {                              // the boss room gets its door when the boss dies
+        this.exitR = null;
+        this.exitC = null;
+        this.exitDir = null;
+      }
+      return;
     }
 
     // more rooms each level, capped so the walk always fits on the grid
@@ -292,7 +343,7 @@ class DungeonLevel {
     if (this.rooms[r][c] === null) {
       this.rooms[r][c] = new DungeonRoom(this.floor, this.wall, this.wall_dirty,
         this.doors[r][c], this.layout[r][c],
-        this.layout[r][c] === "exit" ? this.exitDir : null);
+        r === this.exitR && c === this.exitC ? this.exitDir : null);
     }
     return this.rooms[r][c];
   }
@@ -310,7 +361,7 @@ class DungeonLevel {
 
   // handy for checking the layout: console.log(level.debugLayout())
   debugLayout() {
-    const sym = { start: "S", hub: "H", deadend: "D", exit: "X" };
+    const sym = { start: "S", hub: "H", deadend: "D", exit: "X", corridor: "C", boss: "B" };
     return this.layout.map(row => row.map(t => (t ? sym[t] : ".")).join(" ")).join("\n");
   }
 }
