@@ -25,6 +25,16 @@ const MELEE = {
     cooldown: 30     // frames before the mage can swing again
 };
 
+// Weapons with only ONE swing picture per direction are animated by tilting the picture
+// (degrees, around the mage's feet): windUp is reached at the strike frame's start,
+// strike is the follow-through. Positive = clockwise.
+const SWING_TILT = {
+    left:  { windUp: 10, strike: -12 },
+    right: { windUp: -10, strike: 12 },
+    up:    { windUp: -8, strike: 12 },
+    down:  { windUp: 8, strike: -6 }
+};
+
 class Player {
     constructor(image0_left, image1_left, image2_left, 
         image0_right, image1_right, image2_right, 
@@ -40,6 +50,16 @@ class Player {
         this.movement = createVector(0,0);
         this.maxHealth = 100;
         this.health = this.maxHealth;
+<<<<<<< Updated upstream
+=======
+        this.gold = 0;
+        this.upgradeLevels = defaultPlayerProfile().upgrades;
+        this.meleeDamage = MELEE.damage;
+        this.weaponDamageBonus = 0;          // extra melee damage from the equipped weapon (weapons.js)
+        this.equippedWeaponId = "sword";
+        this.ownedWeapons = ["sword"];
+        this.goldFeedback = null;
+>>>>>>> Stashed changes
         this.attackFrames = null;
         this.swingTimer = 0;
         this.swingCooldown = 0;
@@ -209,7 +229,11 @@ class Player {
                 const e = enemy.getHitbox();
                 if (box.x < e.x + e.width && box.x + box.width > e.x &&
                     box.y < e.y + e.height && box.y + box.height > e.y) {
+<<<<<<< Updated upstream
                     enemy.takeDamage(MELEE.damage);
+=======
+                    enemy.takeDamage(this.getMeleeDamage());
+>>>>>>> Stashed changes
                     hits += 1;
                 }
             }
@@ -219,13 +243,41 @@ class Player {
         return hits;
     }
 
-    getAttackSprite() {
+    // upgrades plus whatever the equipped weapon adds
+    getMeleeDamage() {
+        return this.meleeDamage + this.weaponDamageBonus;
+    }
+
+    getSwingDirection() {
         const [dx, dy] = this.swingFacing;
-        let dir = "up";
-        if (dx < 0) dir = "left";
-        else if (dx > 0) dir = "right";
-        else if (dy > 0) dir = "down";
-        return this.attackFrames[dir][this.getSwingFrame()];
+        if (dx < 0) return "left";
+        if (dx > 0) return "right";
+        if (dy > 0) return "down";
+        return "up";
+    }
+
+    // null when the weapon has no picture for this direction (the normal sprite is shown instead)
+    getAttackSprite() {
+        const set = this.attackFrames && this.attackFrames[this.getSwingDirection()];
+        if (!set || set.length === 0) return null;
+        return set[this.getSwingFrame()] || set[0];
+    }
+
+    // radians to tilt the swing picture; only used when a direction has a single picture
+    getSwingTilt() {
+        const dir = this.getSwingDirection();
+        const set = this.attackFrames && this.attackFrames[dir];
+        if (!set || set.length !== 1 || !this.isSwinging()) return 0;
+        const tilt = SWING_TILT[dir];
+        const elapsed = MELEE.duration - this.swingTimer;
+        let degrees;
+        if (elapsed < MELEE.strikeFrame) {
+            degrees = tilt.windUp * (elapsed / MELEE.strikeFrame);                // pull back
+        } else {
+            const recover = (elapsed - MELEE.strikeFrame) / (MELEE.duration - MELEE.strikeFrame);
+            degrees = tilt.strike * (1 - recover);                                // swing through, settle
+        }
+        return degrees * Math.PI / 180;
     }
 
     // robe and hat images worn on top of the mage sprite (set when the game starts)
@@ -286,7 +338,14 @@ class Player {
     this.drawBodySprite(this.frames[this.current_image]);
     this.drawOutfitPiece(this.robe, false);
     // the whole swing animation (every direction and frame) is drawn over the robe
-    if (attackSprite) this.drawBodySprite(attackSprite);
+    if (attackSprite) {
+        push();
+        translate(this.x + 25, this.y + 50);   // tilt around the feet
+        rotate(this.getSwingTilt());
+        translate(-(this.x + 25), -(this.y + 50));
+        this.drawBodySprite(attackSprite);
+        pop();
+    }
     this.drawHat();
     pop();
 
