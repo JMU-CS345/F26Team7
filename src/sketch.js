@@ -1636,6 +1636,7 @@ function updatePlayer(dt) {
 
 function restartGame() {
   player.resetHealth();
+  levelNum = 1;
   player.setPosition(500, 300);
   player.current_image = 0;
   player.count = 7;
