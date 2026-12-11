@@ -1922,6 +1922,7 @@ function restartGame() {
   inventoryOpen = false;
   inventoryProgress = 0;
   shopOpen = false;
+  levelNum = 1;          // dying sends you back to the first dungeon level
   scene_num = SAFE_TOWN_SCENE;
   saveCurrentGame();   // save point: back in town after dying
 }
