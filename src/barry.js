@@ -132,7 +132,8 @@ class BarryFireball {
       this.done = true;
       return;
     }
-    for (const w of walls) {
+    const solids = Array.isArray(walls) ? walls : [];   // never crash if the wall list is missing
+    for (const w of solids) {
       if (this.x > w.x && this.x < w.x + w.width && this.y > w.y && this.y < w.y + w.height) {
         this.done = true;
         return;
@@ -188,7 +189,7 @@ class Barry extends Enemy {
     Barry.images = {
       right: loadImage("assets/enemies/Barry_Right.png"),
       left: loadImage("assets/enemies/Barry_Left.png"),
-      up: loadImage("assets/enemies/Barry_Up.png"),
+      up: loadImage("assets/enemies/Barry_UP.png"),
     };
     Barry.blastImage = loadImage("assets/enemies/Barry_Blast.png");
   }
