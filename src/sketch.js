@@ -86,6 +86,7 @@ let consumableManager;
 let meleeWeaponImage;
 let shopOpen = false;
 let shopMessage = "Welcome, adventurer. A little gold today may save your life tomorrow.";
+let shopMode = "upgrades";   // "upgrades" (shopkeeper) or "weapons" (blacksmith)
 let safeTownWalls = [];
 let safeTownGrass;
 let inventoryOpen = false;
@@ -103,6 +104,7 @@ const PROJECTILE_KEY = "2";   // fireball / icicle / rock
 const WALL_KEY = "3";         // fire wall / ice wall / tree wall
 const MELEE_KEY = "1";
 const SHOPKEEPER = { x: 800, y: 150 };
+const BLACKSMITH = { x: 650, y: 400 };
 const DUNGEON_GATE = { x: 200, y: 300 };
 const TOWN_INTERACTION_RANGE = 125;
 const SHOP_CARD_Y = 145;
@@ -158,14 +160,10 @@ function setup() {
   spellManager = new SpellManager();
   consumableManager = new ConsumableManager();
   loadConsumableAssets();
-  meleeWeaponImage = loadImage("assets/player_actions/Mage_front_attack1.png");
-  player.setAttackFrames({
-    left:  [loadImage("assets/player_actions/Mage_left_attack1.png"), loadImage("assets/player_actions/Mage_left_attack2.png")],
-    right: [loadImage("assets/player_actions/Mage_right_attack1 .png"), loadImage("assets/player_actions/Mage_right_attack2.png")],
-    down:  [loadImage("assets/player_actions/Mage_front_attack1.png"), loadImage("assets/player_actions/Mage_front_attack2.png")],
-    up:    [loadImage("assets/player_actions/Mage_back_attack1.png"), loadImage("assets/player_actions/Mage_back_attack2.png")]
-  });
+  loadWeaponAssets();   // sword, axe and hammer swing pictures (see weapons.js)
+  meleeWeaponImage = getWeaponDefinition(DEFAULT_WEAPON_ID).icon;
   player.restoreProgression(loadPlayerProfile());
+  restoreWeaponProfile(player, loadWeaponProfile());   // owned weapons + which one is equipped
 }
 
 function windowResized() {
@@ -281,6 +279,11 @@ function getTownInteraction() {
     playerY - (SHOPKEEPER.y + 25)
   );
   if (shopDistance <= TOWN_INTERACTION_RANGE) return "shop";
+  const blacksmithDistance = Math.hypot(
+    playerX - (BLACKSMITH.x + 25),
+    playerY - (BLACKSMITH.y + 25)
+  );
+  if (blacksmithDistance <= TOWN_INTERACTION_RANGE) return "weapons";
   const gateDistance = Math.hypot(
     playerX - (DUNGEON_GATE.x + 25),
     playerY - (DUNGEON_GATE.y + 25)
@@ -403,6 +406,7 @@ function drawSafeTown() {
   textSize(12);
   text("SHOPKEEPER", SHOPKEEPER.x + 25, SHOPKEEPER.y + 58);
 
+  drawBlacksmith();
   player.draw();
   const interaction = getTownInteraction();
   if (interaction && !shopOpen) {
@@ -413,7 +417,9 @@ function drawSafeTown() {
     textAlign(CENTER, CENTER);
     text(interaction === "shop"
       ? "[E] Talk to Shopkeeper"
-      : "[E] Enter the Dungeon", 500, 541);
+      : interaction === "weapons"
+        ? "[E] Browse Weapons"
+        : "[E] Enter the Dungeon", 500, 541);
   } else if (!shopOpen && shopMessage === "May your blade strike true.") {
     fill(255, 225, 160);
     textSize(14);
@@ -432,8 +438,8 @@ function drawSafeTown() {
 }
 
 function shopCardBounds(index) {
-  const totalWidth = SHOP_CARD_WIDTH * UPGRADE_DEFINITIONS.length +
-    SHOP_CARD_GAP * (UPGRADE_DEFINITIONS.length - 1);
+  const totalWidth = SHOP_CARD_WIDTH * shopSlotCount() +
+    SHOP_CARD_GAP * (shopSlotCount() - 1);
   return {
     x: (1000 - totalWidth) / 2 + index * (SHOP_CARD_WIDTH + SHOP_CARD_GAP),
     y: SHOP_CARD_Y,
@@ -453,7 +459,7 @@ function shopCloseButtonBounds() {
 
 function describeUpgradeStats(id) {
   if (id === "swordMastery") {
-    return `DAMAGE: ${player.meleeDamage} -> ${player.meleeDamage + getUpgradeDefinition(id).damagePerLevel}`;
+    return `DAMAGE: ${player.getMeleeDamage()} -> ${player.getMeleeDamage() + getUpgradeDefinition(id).damagePerLevel}`;
   }
   if (id === "vitality") {
     const increase = getUpgradeDefinition(id).healthPerLevel;
@@ -469,6 +475,10 @@ function getUpgradeDescriptionLines(id) {
 }
 
 function drawShopInterface() {
+  if (shopMode === "weapons") {
+    drawWeaponShopInterface();
+    return;
+  }
   rectMode(CORNER);
   fill(8, 7, 18, 235);
   rect(0, 0, 1000, 600);
@@ -548,6 +558,132 @@ function purchaseShopUpgrade(index) {
   return result.success;
 }
 
+function shopSlotCount() {
+  return shopMode === "weapons" ? WEAPONS.length : UPGRADE_DEFINITIONS.length;
+}
+
+// pressing a card's button / number key: buy an upgrade, or buy / equip a weapon
+function activateShopSlot(index) {
+  return shopMode === "weapons" ? activateWeaponShopSlot(index) : purchaseShopUpgrade(index);
+}
+
+function activateWeaponShopSlot(index) {
+  const weapon = WEAPONS[index];
+  if (!weapon) return false;
+  if (player.ownedWeapons.includes(weapon.id)) {
+    if (player.equippedWeaponId === weapon.id) {
+      shopMessage = `The ${weapon.name} is already in your hand.`;
+      return false;
+    }
+    equipWeapon(player, weapon.id);
+    shopMessage = `You take up the ${weapon.name}.`;
+    return true;
+  }
+  const result = purchaseWeapon(player, weapon.id);
+  shopMessage = result.success
+    ? `The ${weapon.name} is yours, and already in your hand.`
+    : result.reason === "insufficient_gold"
+      ? "Return when your pockets are heavier."
+      : "That weapon is unavailable.";
+  return result.success;
+}
+
+function drawBlacksmith() {
+  const x = BLACKSMITH.x;
+  const y = BLACKSMITH.y;
+  push();
+  rectMode(CORNER);
+  noStroke();
+  fill(112, 73, 40);                      // counter
+  rect(x - 55, y + 52, 160, 34, 4);
+  fill(78, 48, 28);
+  rect(x - 55, y + 80, 160, 6, 2);
+  fill(70, 70, 78);                       // anvil
+  rect(x + 60, y + 36, 40, 10, 2);
+  rect(x + 70, y + 46, 20, 8);
+  if (mage_down) image(mage_down, x, y, 50, 50);
+  fill(255, 225, 160);
+  textAlign(CENTER, CENTER);
+  textSize(18);
+  text("WEAPON SHOP", x + 25, y - 28);
+  fill(255);
+  textSize(12);
+  text("BLACKSMITH", x + 25, y + 100);
+  pop();
+}
+
+function drawWeaponShopInterface() {
+  rectMode(CORNER);
+  fill(8, 7, 18, 235);
+  rect(0, 0, 1000, 600);
+  textAlign(CENTER, CENTER);
+  textFont("monospace");
+  textSize(29);
+  stroke(20, 12, 20);
+  strokeWeight(4);
+  fill(255, 213, 118);
+  text("BLACKSMITH'S WEAPON SHOP", 500, 42);
+  noStroke();
+  textSize(17);
+  text(`GOLD: ${player.getGold()}`, 500, 82);
+  fill(228, 213, 183);
+  textSize(13);
+  text(shopMessage, 500, 111);
+
+  WEAPONS.forEach((weapon, index) => {
+    const card = shopCardBounds(index);
+    const button = shopPurchaseButtonBounds(index);
+    const owned = player.ownedWeapons.includes(weapon.id);
+    const equipped = player.equippedWeaponId === weapon.id;
+    const canAfford = player.getGold() >= weapon.price;
+    const centerX = card.x + card.width / 2;
+    stroke(equipped ? color(255, 226, 151) : color(190, 145, 62));
+    strokeWeight(equipped ? 3 : 2);
+    fill(29, 24, 38, 250);
+    rect(card.x, card.y, card.width, card.height, 8);
+    noStroke();
+    fill(255, 220, 145);
+    textSize(18);
+    text(weapon.name.toUpperCase(), centerX, card.y + 28);
+    fill(205, 194, 174);
+    textSize(12);
+    text(equipped ? "EQUIPPED" : owned ? "OWNED" : "FOR SALE", centerX, card.y + 52);
+    drawContainedImage(weapon.icon, centerX - 45, card.y + 66, 90, 90);
+    text(weapon.descriptionLines[0], centerX, card.y + 168);
+    text(weapon.descriptionLines[1], centerX, card.y + 185);
+    fill(250, 231, 183);
+    textSize(14);
+    text(`DAMAGE: ${player.getMeleeDamage()} -> ${player.meleeDamage + weapon.damageBonus}`,
+      centerX, card.y + 212);
+    fill(!owned && !canAfford ? color(170, 160, 160) : color(255, 211, 110));
+    text(owned ? "PURCHASED" : `COST: ${weapon.price} GOLD`, centerX, card.y + 234);
+
+    const active = !equipped && (owned || canAfford);
+    noStroke();
+    fill(active ? color(102, 74, 34) : color(70, 67, 72));
+    rect(button.x, button.y, button.width, button.height, 6);
+    fill(active ? color(255, 232, 175) : color(170, 165, 165));
+    textSize(13);
+    const label = equipped ? "EQUIPPED"
+      : owned ? `[${index + 1}] EQUIP`
+      : canAfford ? `[${index + 1}] BUY & EQUIP`
+      : "INSUFFICIENT GOLD";
+    text(label, button.x + button.width / 2, button.y + button.height / 2);
+    if (!owned && !canAfford) {
+      textSize(11);
+      text(`${weapon.price - player.getGold()} MORE GOLD NEEDED`, centerX, card.y + 315);
+    }
+  });
+
+  const close = shopCloseButtonBounds();
+  noStroke();
+  fill(91, 56, 38);
+  rect(close.x, close.y, close.width, close.height, 6);
+  fill(255, 235, 195);
+  textSize(15);
+  text("[ESC] CLOSE SHOP", close.x + close.width / 2, close.y + close.height / 2);
+}
+
 function enterDungeonFromTown() {
   shopOpen = false;
   inventoryOpen = false;
@@ -562,7 +698,12 @@ function interactInSafeTown() {
   const interaction = getTownInteraction();
   if (interaction === "shop") {
     shopOpen = true;
+    shopMode = "upgrades";
     shopMessage = "Welcome, adventurer. A little gold today may save your life tomorrow.";
+  } else if (interaction === "weapons") {
+    shopOpen = true;
+    shopMode = "weapons";
+    shopMessage = "Steel for sale, 300 gold apiece. Buy one and it's yours to wield.";
   } else if (interaction === "dungeon") {
     enterDungeonFromTown();
   }
@@ -956,14 +1097,18 @@ function getAbilitySlots() {
   ];
 }
 
+function getEquippedWeaponDefinition() {
+  return getWeaponDefinition(player.equippedWeaponId) || getWeaponDefinition(DEFAULT_WEAPON_ID);
+}
+
 function getSelectedInventoryItem() {
   if (inventorySelection.kind === "weapon") {
     return {
       kind: "weapon",
       id: "melee",
-      name: "Melee",
-      image: meleeWeaponImage,
-      description: `Equipped melee attack. ${player.meleeDamage} damage, ${MELEE.reach}px reach.`,
+      name: getEquippedWeaponDefinition().name,
+      image: getEquippedWeaponDefinition().icon || meleeWeaponImage,
+      description: `Equipped melee weapon. ${player.getMeleeDamage()} damage, ${MELEE.reach}px reach.`,
       action: "EQUIPPED",
       disabled: true
     };
@@ -1235,13 +1380,14 @@ function drawSatchelWeapons(layout) {
 
   const slot = weaponSlotBounds(layout);
   drawSatchelPanel(slot, scale, true);
-  drawContainedImage(meleeWeaponImage, slot.x + 37 * scale, slot.y + 10 * scale,
+  const equippedWeapon = getEquippedWeaponDefinition();
+  drawContainedImage(equippedWeapon.icon || meleeWeaponImage, slot.x + 37 * scale, slot.y + 10 * scale,
     78 * scale, 95 * scale);
   noStroke();
   fill(244, 231, 204, 255 * inventoryProgress);
   textAlign(CENTER, CENTER);
   textSize(12 * scale);
-  text("Melee", slot.x + slot.width / 2, slot.y + 119 * scale);
+  text(equippedWeapon.name, slot.x + slot.width / 2, slot.y + 119 * scale);
 
   const badgeWidth = 86 * scale;
   noStroke();
@@ -1739,7 +1885,7 @@ function keyPressed(event) {
         shopOpen = false;
         shopMessage = "May your blade strike true.";
       } else if (/^[1-3]$/.test(pressedKey)) {
-        purchaseShopUpgrade(Number(pressedKey) - 1);
+        activateShopSlot(Number(pressedKey) - 1);
       }
     } else if (pressedKey === "h") {
       player.setPosition(SHOPKEEPER.x - 100, SHOPKEEPER.y);
@@ -1828,11 +1974,11 @@ function mousePressed() {
       shopMessage = "May your blade strike true.";
       return;
     }
-    for (let index = 0; index < UPGRADE_DEFINITIONS.length; index++) {
+    for (let index = 0; index < shopSlotCount(); index++) {
       const button = shopPurchaseButtonBounds(index);
       if (shopX >= button.x && shopX <= button.x + button.width &&
           shopY >= button.y && shopY <= button.y + button.height) {
-        purchaseShopUpgrade(index);
+        activateShopSlot(index);
         return;
       }
     }
