@@ -33,10 +33,12 @@
   <script src="src/spider.js"></script>
   <script src="src/spells.js"></script>
   <script src="src/consumables.js"></script>
+  <script src="src/saveGame.js"></script>
   <script src="src/enemy_manager.js"></script>
   <script src="src/barry.js"></script>
   <script src="src/overworld.js"></script>
   <script src="src/sketch.js"></script>
+  <script>window.AUTOSAVE_DISABLED = true;   // specs must never overwrite a real save</script>
 
   <!-- Specs: change "test/" if your team's test folder has a different name -->
   <script src="test/startMenu.spec.js"></script>
@@ -48,6 +50,7 @@
   <script src="test/spider.spec.js"></script>
   <script src="test/spatialIndex.spec.js"></script>
   <script src="test/weapons.spec.js"></script>
+  <script src="test/saveGame.spec.js"></script>
 </head>
 <body></body>
 </html>

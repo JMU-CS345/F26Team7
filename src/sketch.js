@@ -88,6 +88,7 @@ let shopOpen = false;
 let shopMessage = "Welcome, adventurer. A little gold today may save your life tomorrow.";
 let shopMode = "upgrades";   // "upgrades" (shopkeeper) or "weapons" (blacksmith)
 let safeTownWalls = [];
+let savedGameSummary = null;   // { save, gold } while a save file exists (see saveGame.js)
 let safeTownGrass;
 let inventoryOpen = false;
 let inventoryProgress = 0;
@@ -164,6 +165,7 @@ function setup() {
   meleeWeaponImage = getWeaponDefinition(DEFAULT_WEAPON_ID).icon;
   player.restoreProgression(loadPlayerProfile());
   restoreWeaponProfile(player, loadWeaponProfile());   // owned weapons + which one is equipped
+  refreshSavedGameSummary();
 }
 
 function windowResized() {
@@ -265,6 +267,68 @@ function pressMainMenuPlayButton() {
   if (!mainMenuPlayButtonHovered()) return false;
   scene_num = CHARACTER_SELECT_SCENE;
   return true;
+}
+
+function refreshSavedGameSummary() {
+  const save = loadSavedGame();
+  savedGameSummary = save ? { save: save, gold: loadPlayerProfile().gold } : null;
+}
+
+// Writes the save file. Only called at save points in town (see saveGame.js).
+function saveCurrentGame() {
+  if (window.AUTOSAVE_DISABLED) return false;   // the SpecRunner sets this so tests never touch a real save
+  const saved = saveGame({ selectedCharacter, levelNum, consumableManager });
+  if (saved) refreshSavedGameSummary();
+  return saved;
+}
+
+// Main menu "Continue": load the save and appear in the safe town.
+function continueSavedGame() {
+  const save = loadSavedGame();
+  if (!save) return false;
+  selectedCharacter = save.selectedCharacter;
+  levelNum = save.levelNum >= OVERWORLD_LEVEL ? 1 : save.levelNum;
+  player.restoreProgression(loadPlayerProfile());
+  restoreWeaponProfile(player, loadWeaponProfile());
+  applySavedGame(save, consumableManager);
+  startGame();
+  return true;
+}
+
+// "New Game" with an existing save: wipe it so the new mage starts from scratch.
+function resetProgressForNewGame() {
+  deleteSavedGame();
+  player.restoreProgression(defaultPlayerProfile());
+  restoreWeaponProfile(player, defaultWeaponProfile());
+  consumableManager.clearInventory();
+  levelNum = 1;
+  refreshSavedGameSummary();
+}
+
+function continueButtonBounds() {
+  const play = mainMenuPlayButtonBounds();
+  return { x: play.x, y: play.y - 76, width: play.width, height: play.height };
+}
+
+function drawContinueButton() {
+  const button = continueButtonBounds();
+  push();
+  if (containsPoint(button, mouseX, mouseY)) {
+    fill(mouseIsPressed ? color(218, 177, 218) : color(218, 160, 200));
+  } else {
+    fill("purple");
+  }
+  rect(button.x, button.y, button.width, button.height, 20);
+  textAlign(CENTER, CENTER);
+  textSize(40);
+  fill("white");
+  text("Continue", button.x + button.width / 2, button.y + button.height / 2);
+  stroke(0);
+  strokeWeight(3);
+  textSize(16);
+  text(describeSaveGame(savedGameSummary.save, savedGameSummary.gold),
+    button.x + button.width / 2, button.y - 14);
+  pop();
 }
 
 function buildSafeTownWalls() {
@@ -690,6 +754,7 @@ function enterDungeonFromTown() {
   inventoryProgress = 0;
   player.swingTimer = 0;
   not_generated = false;
+  saveCurrentGame();   // save point: consumables as you walk into the dungeon
   startLevel(levelNum);
   scene_num = 2;
 }
@@ -723,9 +788,10 @@ function loadMainMenu(){
   rect(button.x, button.y, button.width, button.height, 20);
   // create text for button, centered inside it
   textAlign(CENTER, CENTER);
-  textSize(50);
+  textSize(savedGameSummary ? 30 : 50);
   fill ("white");
-  text ("Play", button.x + button.width / 2, button.y + button.height / 2);
+  text (savedGameSummary ? "New Game" : "Play", button.x + button.width / 2, button.y + button.height / 2);
+  if (savedGameSummary) drawContinueButton();
 }
 
 function startGame() {
@@ -819,6 +885,13 @@ function drawCharacterSelect() {
   textAlign(CENTER, CENTER);
   textSize(42);
   text("Choose Your Character", width / 2, 55);
+  if (savedGameSummary) {
+    textSize(16);
+    fill(255, 170, 170);
+    text("A new game erases your saved progress. Press ESC to go back.", width / 2, 98);
+    fill(255);
+    textSize(42);
+  }
 
   drawCharacterCard(0, "Fire");
   drawCharacterCard(1, "Ice");
@@ -842,6 +915,7 @@ function startLevel1() {
   shopOpen = false;
   player.setPosition(500, 300);
   player.swingTimer = 0;
+  saveCurrentGame();   // save point: a new or continued game starts in town
 }
 
 // Builds a fresh level (new random-walk layout) and drops the player in its start room.
@@ -921,6 +995,7 @@ function movePlayer(){
       player.setPosition(500, 300);
       shopOpen = false;
       scene_num = SAFE_TOWN_SCENE;
+      saveCurrentGame();               // save point: level cleared
     }
   }
   player.draw();
@@ -1840,7 +1915,6 @@ function updatePlayer(dt) {
 
 function restartGame() {
   player.resetHealth();
-  levelNum = 1;
   player.setPosition(500, 300);
   player.current_image = 0;
   player.count = 7;
@@ -1848,7 +1922,9 @@ function restartGame() {
   inventoryOpen = false;
   inventoryProgress = 0;
   shopOpen = false;
+  levelNum = 1;          // dying sends you back to the first dungeon level
   scene_num = SAFE_TOWN_SCENE;
+  saveCurrentGame();   // save point: back in town after dying
 }
 
 function returnToMainMenu() {
@@ -1861,6 +1937,7 @@ function returnToMainMenu() {
   not_generated = true;
   selectedCharacter = 0;
   scene_num = 0;
+  refreshSavedGameSummary();
 }
 
 function keyPressed(event) {
@@ -1876,6 +1953,11 @@ function keyPressed(event) {
     PERFORMANCE_METRICS.pathfindingMsPerSecond = 0;
     PERFORMANCE_METRICS.enemyAiMs = 0;
     return false;
+  }
+
+  if (scene_num === CHARACTER_SELECT_SCENE && keyCode === ESCAPE) {
+    scene_num = 0;           // back to the main menu without touching the save
+    return;
   }
 
   if (scene_num === SAFE_TOWN_SCENE) {
@@ -1940,10 +2022,16 @@ function keyPressed(event) {
 
 function mousePressed() {
   if (scene_num === OVERWORLD_SCENE) {
+    levelNum = 1;
+    saveCurrentGame();       // game finished: the next Continue starts a fresh run from level 1
     returnToMainMenu();      // placeholder: click anywhere to leave the overworld
     return;
   }
   if (scene_num === 0) {
+    if (savedGameSummary && containsPoint(continueButtonBounds(), mouseX, mouseY)) {
+      continueSavedGame();
+      return;
+    }
     pressMainMenuPlayButton();
     return;
   }
@@ -1961,7 +2049,10 @@ function mousePressed() {
         return;
       }
     }
-    if (characterSelectButtonHovered()) startGame();
+    if (characterSelectButtonHovered()) {
+      if (savedGameSummary) resetProgressForNewGame();   // New Game replaces the old save
+      startGame();
+    }
     return;
   }
 
