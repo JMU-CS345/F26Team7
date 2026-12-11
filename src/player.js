@@ -2,6 +2,15 @@
 const HAT_SCALE = 0.75;    // 1 = same size as the mage tile, smaller = smaller hat
 const HAT_BRIM_Y = 16;     // y position of the hat's brim inside the tile (0 = top edge, 50 = bottom edge)
 
+// Size of the mage's body sprite relative to the 50x50 tile (1 = full tile).
+// Smaller makes the mage look proportional to the hat and robe. The body is
+// anchored at the feet and centered, so the robe still lines up.
+const BODY_SCALE = 1.0;
+
+// How big the whole mage (body, robe, hat, swing) is drawn. 1 = one 50x50 tile.
+// It grows from the feet, centered on the tile. Collision stays tile-sized.
+const PLAYER_SCALE = 1.4;
+
 // Collision box = the 50x50 sprite shrunk by this many pixels on every side.
 // Bigger = more forgiving around corners and doors (door gaps are 50px wide).
 const HITBOX_INSET = 12;
@@ -16,12 +25,23 @@ const MELEE = {
     cooldown: 30     // frames before the mage can swing again
 };
 
+// Weapons with only ONE swing picture per direction are animated by tilting the picture
+// (degrees, around the mage's feet): windUp is reached at the strike frame's start,
+// strike is the follow-through. Positive = clockwise.
+const SWING_TILT = {
+    left:  { windUp: 10, strike: -12 },
+    right: { windUp: -10, strike: 12 },
+    up:    { windUp: -8, strike: 12 },
+    down:  { windUp: 8, strike: -6 }
+};
+
 class Player {
     constructor(image0_left, image1_left, image2_left, 
         image0_right, image1_right, image2_right, 
         mage_down, mage_up,
         x, y, v){
-        this.speed = 4;
+        this.baseSpeed = 4;
+        this.speed = this.baseSpeed;
         this.frames = [image0_left, image1_left, image2_left, 
         image0_right, image1_right, image2_right, mage_down, mage_up];
         this.current_image = 0;
@@ -29,8 +49,16 @@ class Player {
         this.y = y;
         this.count = 7;
         this.movement = createVector(0,0);
-        this.maxHealth = 100;
+        this.baseMaxHealth = 100;
+        this.maxHealth = this.baseMaxHealth;
         this.health = this.maxHealth;
+        this.gold = 0;
+        this.upgradeLevels = defaultPlayerProfile().upgrades;
+        this.meleeDamage = MELEE.damage;
+        this.weaponDamageBonus = 0;          // extra melee damage from the equipped weapon (weapons.js)
+        this.equippedWeaponId = "sword";
+        this.ownedWeapons = ["sword"];
+        this.goldFeedback = null;
         this.attackFrames = null;
         this.swingTimer = 0;
         this.swingCooldown = 0;
@@ -45,9 +73,15 @@ class Player {
         const right = nx + 50 - HITBOX_INSET;
         const top = ny + HITBOX_INSET;
         const bottom = ny + 50 - HITBOX_INSET;
+        if (map_of_squares instanceof WallSpatialIndex) {
+            return map_of_squares.overlaps(
+                left, top, right - left, bottom - top
+            );
+        }
         for (let i = 0; i < map_of_squares.length; i++) {
             const wx = map_of_squares[i].getX();
             const wy = map_of_squares[i].getY();
+            if (PERFORMANCE_METRICS.enabled) PERFORMANCE_METRICS.collisionChecks += 1;
             if (right > wx && left < wx + 50 && bottom > wy && top < wy + 50) {
                 return true;
             }
@@ -145,6 +179,85 @@ class Player {
         this.health = this.maxHealth;
     }
 
+    restoreProgression(profile) {
+        const saved = normalizePlayerProfile(profile);
+        this.gold = saved.gold;
+        this.upgradeLevels = saved.upgrades;
+        const swordMastery = getUpgradeDefinition("swordMastery");
+        const vitality = getUpgradeDefinition("vitality");
+        const agility = getUpgradeDefinition("agility");
+        this.meleeDamage = MELEE.damage +
+            this.upgradeLevels.swordMastery * swordMastery.damagePerLevel;
+        this.maxHealth = this.baseMaxHealth +
+            this.upgradeLevels.vitality * vitality.healthPerLevel;
+        this.health = this.maxHealth;
+        this.speed = this.baseSpeed *
+            (1 + this.upgradeLevels.agility * agility.speedPercentPerLevel);
+    }
+
+    getGold() {
+        return this.gold;
+    }
+
+    addGold(amount) {
+        if (!Number.isSafeInteger(amount) || amount <= 0 ||
+            !Number.isSafeInteger(this.gold + amount)) {
+            return false;
+        }
+        this.gold += amount;
+        this.goldFeedback = { amount, frames: 90 };
+        savePlayerProfile(this);
+        return true;
+    }
+
+    spendGold(amount) {
+        if (!Number.isSafeInteger(amount) || amount <= 0 || this.gold < amount) {
+            return false;
+        }
+        this.gold -= amount;
+        this.goldFeedback = { amount: -amount, frames: 90 };
+        savePlayerProfile(this);
+        return true;
+    }
+
+    applyUpgrade(id) {
+        const upgrade = getUpgradeDefinition(id);
+        if (!upgrade) return false;
+        this.upgradeLevels[id] += 1;
+        if (id === "swordMastery") {
+            this.meleeDamage += upgrade.damagePerLevel;
+        } else if (id === "vitality") {
+            this.maxHealth += upgrade.healthPerLevel;
+            this.health = Math.min(this.maxHealth, this.health + upgrade.healthPerLevel);
+        } else if (id === "agility") {
+            this.speed = this.baseSpeed *
+                (1 + this.upgradeLevels.agility * upgrade.speedPercentPerLevel);
+        }
+        return true;
+    }
+
+    rollbackUpgrade(id) {
+        const upgrade = getUpgradeDefinition(id);
+        if (!upgrade || this.upgradeLevels[id] <= 0) return false;
+        this.upgradeLevels[id] -= 1;
+        if (id === "swordMastery") {
+            this.meleeDamage -= upgrade.damagePerLevel;
+        } else if (id === "vitality") {
+            this.maxHealth -= upgrade.healthPerLevel;
+            this.health = Math.max(0, this.health - upgrade.healthPerLevel);
+        } else if (id === "agility") {
+            this.speed = this.baseSpeed *
+                (1 + this.upgradeLevels.agility * upgrade.speedPercentPerLevel);
+        }
+        return true;
+    }
+
+    updateGoldFeedback() {
+        if (!this.goldFeedback) return;
+        this.goldFeedback.frames -= 1;
+        if (this.goldFeedback.frames <= 0) this.goldFeedback = null;
+    }
+
     getHealthRatio() {
         return this.health / this.maxHealth;
     }
@@ -197,10 +310,11 @@ class Player {
             this.swingHitDone = true;
             const box = this.getSwingHitbox();
             for (const enemy of enemies) {
+                if (typeof enemy.isDead === "function" && enemy.isDead()) continue;
                 const e = enemy.getHitbox();
                 if (box.x < e.x + e.width && box.x + box.width > e.x &&
                     box.y < e.y + e.height && box.y + box.height > e.y) {
-                    enemy.takeDamage(MELEE.damage);
+                    enemy.takeDamage(this.getMeleeDamage());
                     hits += 1;
                 }
             }
@@ -210,13 +324,41 @@ class Player {
         return hits;
     }
 
-    getAttackSprite() {
+    // upgrades plus whatever the equipped weapon adds
+    getMeleeDamage() {
+        return this.meleeDamage + this.weaponDamageBonus;
+    }
+
+    getSwingDirection() {
         const [dx, dy] = this.swingFacing;
-        let dir = "up";
-        if (dx < 0) dir = "left";
-        else if (dx > 0) dir = "right";
-        else if (dy > 0) dir = "down";
-        return this.attackFrames[dir][this.getSwingFrame()];
+        if (dx < 0) return "left";
+        if (dx > 0) return "right";
+        if (dy > 0) return "down";
+        return "up";
+    }
+
+    // null when the weapon has no picture for this direction (the normal sprite is shown instead)
+    getAttackSprite() {
+        const set = this.attackFrames && this.attackFrames[this.getSwingDirection()];
+        if (!set || set.length === 0) return null;
+        return set[this.getSwingFrame()] || set[0];
+    }
+
+    // radians to tilt the swing picture; only used when a direction has a single picture
+    getSwingTilt() {
+        const dir = this.getSwingDirection();
+        const set = this.attackFrames && this.attackFrames[dir];
+        if (!set || set.length !== 1 || !this.isSwinging()) return 0;
+        const tilt = SWING_TILT[dir];
+        const elapsed = MELEE.duration - this.swingTimer;
+        let degrees;
+        if (elapsed < MELEE.strikeFrame) {
+            degrees = tilt.windUp * (elapsed / MELEE.strikeFrame);                // pull back
+        } else {
+            const recover = (elapsed - MELEE.strikeFrame) / (MELEE.duration - MELEE.strikeFrame);
+            degrees = tilt.strike * (1 - recover);                                // swing through, settle
+        }
+        return degrees * Math.PI / 180;
     }
 
     // robe and hat images worn on top of the mage sprite (set when the game starts)
@@ -256,22 +398,41 @@ class Player {
         }
     }
 
-    draw() {
-    let sprite = this.frames[this.current_image];
-    if (this.isSwinging() && this.attackFrames) {
-        const attackSprite = this.getAttackSprite();
-        // if an attack image failed to load, keep showing the normal sprite instead of vanishing
-        if (attackSprite && attackSprite.width > 1) {
-            sprite = attackSprite;
-        }
+    // draws a body/attack sprite at BODY_SCALE, centered and anchored at the feet
+    drawBodySprite(img) {
+        const size = 50 * BODY_SCALE;
+        image(img, this.x + (50 - size) / 2, this.y + 50 - size, size, size);
     }
-    image(sprite, this.x, this.y, 50,50);
-    this.drawOutfitPiece(this.robe, false);
-    this.drawHat();
 
-    // Keep the health bar inside the player square, just below its top edge.
+    draw() {
+    let attackSprite = null;
+    if (this.isSwinging() && this.attackFrames) {
+        const candidate = this.getAttackSprite();
+        // if an attack image failed to load, keep showing the normal sprite instead of vanishing
+        if (candidate && candidate.width > 1) attackSprite = candidate;
+    }
+
+    push();
+    translate(this.x + 25, this.y + 50);   // feet
+    scale(PLAYER_SCALE);
+    translate(-(this.x + 25), -(this.y + 50));
+    this.drawBodySprite(this.frames[this.current_image]);
+    this.drawOutfitPiece(this.robe, false);
+    // the whole swing animation (every direction and frame) is drawn over the robe
+    if (attackSprite) {
+        push();
+        translate(this.x + 25, this.y + 50);   // tilt around the feet
+        rotate(this.getSwingTilt());
+        translate(-(this.x + 25), -(this.y + 50));
+        this.drawBodySprite(attackSprite);
+        pop();
+    }
+    this.drawHat();
+    pop();
+
+    // Health bar floats just above the top of the (scaled) mage.
     const barX = this.x + 5;
-    const barY = this.y + 5;
+    const barY = this.y + 50 - 50 * PLAYER_SCALE - 8;
     const barWidth = 40;
     const barHeight = 5;
     const healthRatio = constrain(this.getHealthRatio(), 0, 1);

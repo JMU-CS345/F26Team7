@@ -4,7 +4,7 @@ const CONSUMABLE_TYPES = [
     name: "Trail Mix",
     size: "Small",
     key: "4",
-    imagePath: "assets/consumables/trail_mix.svg",
+    imagePath: "assets/Axe_Town_Items/trailmix.png",
     healing: 20,
     consumeFrames: 60,
     color: [205, 145, 75]
@@ -14,7 +14,7 @@ const CONSUMABLE_TYPES = [
     name: "Potion",
     size: "Medium",
     key: "5",
-    imagePath: "assets/consumables/potion.svg",
+    imagePath: "assets/Axe_Town_Items/potion.png",
     healing: 40,
     consumeFrames: 120,
     color: [100, 190, 245]
@@ -24,7 +24,7 @@ const CONSUMABLE_TYPES = [
     name: "Steak",
     size: "Large",
     key: "6",
-    imagePath: "assets/consumables/steak.svg",
+    imagePath: "assets/Axe_Town_Items/steak.png",
     healing: 70,
     consumeFrames: 180,
     color: [190, 75, 65]
