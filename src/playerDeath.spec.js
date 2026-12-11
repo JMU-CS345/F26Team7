@@ -187,7 +187,7 @@ describe("Death screen buttons", function () {
     expect(testPlayer.current_image).toBe(0);
     expect(testPlayer.count).toBe(7);
     expect(not_generated).toBeFalse();
-    expect(levelNum).toBe(1);           // dying sends you back to the first dungeon (it was 3 before)
+    expect(levelNum).toBe(1);           
     expect(scene_num).toBe(SAFE_TOWN_SCENE);
   });
 
