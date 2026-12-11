@@ -162,6 +162,12 @@ describe("Barry the boss", function () {
       expect(f.x).toBeLessThan(260);          // stopped at the wall instead of flying through
     });
 
+    it("do not crash when no wall list is given", function () {
+      const f = new BarryFireball(300, 300, { vx: 5, armFrames: 0 });
+      expect(function () { f.update(); f.update(undefined); f.update(null); }).not.toThrow();
+      expect(function () { barry.update(undefined, playerAt(500, 480)); }).not.toThrow();
+    });
+
     it("vanish when they leave the room", function () {
       const f = new BarryFireball(900, 300, { vx: 10, armFrames: 0 });
       for (let i = 0; i < 40; i++) f.update([]);
@@ -922,6 +928,22 @@ describe("Level order", function () {
     draw();
 
     expect(window.drawOverworld).toHaveBeenCalled();
+  });
+
+  it("sends a player who dies in the boss room back to the first dungeon", function () {
+    startLevel(BOSS_LEVEL);
+    scene_num = 2;
+
+    restartGame();
+
+    expect(levelNum).toBe(1);
+    expect(scene_num).toBe(SAFE_TOWN_SCENE);
+
+    enterDungeonFromTown();
+
+    expect(level.kind).toBe("normal");
+    expect(dungeon.type).toBe("start");
+    expect(scene_num).toBe(2);
   });
 
   it("does not open a door in the boss room while Barry is still alive", function () {
