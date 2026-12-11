@@ -19,8 +19,8 @@ describe("Player health", function () {
     player.draw();
 
     expect(player.getHealthRatio()).toBe(0.5);
-    expect(window.rect).toHaveBeenCalledWith(105, 125, 40, 5);
-    expect(window.rect).toHaveBeenCalledWith(105, 125, 20, 5);
+    expect(window.rect).toHaveBeenCalledWith(105, 92, 40, 5);
+    expect(window.rect).toHaveBeenCalledWith(105, 92, 20, 5);
   });
 
   it("reduces health by damage without going below zero", function () {
@@ -105,7 +105,7 @@ describe("Player health", function () {
   it("faces the pressed direction even when a wall blocks the move", function () {
     const player = makePlayer();
     player.setPosition(100, 100);
-    const wall = new Rectangle(100, 100 + HITBOX_INSET - 50, 50, 50); // bottom edge sits right on the hitbox top
+    const wall = new Rectangle(100, 100 + HITBOX_INSET - 50, 50, 50);
 
     player.moveUp([wall]);
 
@@ -126,13 +126,28 @@ describe("Death screen buttons", function () {
       y: 20,
       current_image: 4,
       count: 2,
+      gold: 0,
+      goldFeedback: null,
+      getGold: () => 0,
+      updateGoldFeedback: jasmine.createSpy("updateGoldFeedback"),
+      update: function () {},
+      draw: function () {},
+      moveUp: function () {},
+      moveDown: function () {},
+      moveLeft: function () {},
+      moveRight: function () {},
+      getXPos: function () { return this.x; },
+      getYPos: function () { return this.y; },
+      setPosition: function (x, y) {
+        this.x = x;
+        this.y = y;
+      },
       resetHealth: jasmine.createSpy("resetHealth")
     };
     player = testPlayer;
-    consumableManager = new ConsumableManager();
-    consumableManager.inventory.trailMix = 2;
     not_generated = false;
     selectedCharacter = 2;
+    levelNum = 3;
   });
 
   it("places two non-overlapping buttons at the bottom of the death screen", function () {
@@ -163,26 +178,26 @@ describe("Death screen buttons", function () {
     expect(window.drawDeathButton).toHaveBeenCalledWith(1, "Main Menu");
   });
 
-  it("restarts the game with reset player state", function () {
+  it("returns to the safe town with reset player state", function () {
     restartGame();
 
     expect(testPlayer.resetHealth).toHaveBeenCalled();
-    expect(consumableManager.getCount("trailMix")).toBe(0);
-    expect(testPlayer.x).toBe(475);
-    expect(testPlayer.y).toBe(275);
+    expect(testPlayer.x).toBe(500);
+    expect(testPlayer.y).toBe(300);
     expect(testPlayer.current_image).toBe(0);
     expect(testPlayer.count).toBe(7);
-    expect(not_generated).toBeTrue();
-    expect(scene_num).toBe(2);
+    expect(not_generated).toBeFalse();
+    expect(levelNum).toBe(1);           // dying sends you back to the first dungeon (it was 3 before)
+    expect(scene_num).toBe(SAFE_TOWN_SCENE);
   });
 
-  it("returns to the main menu and resets character selection", function () {
+  it("returns to the main menu and resets character selection and level", function () {
     returnToMainMenu();
 
     expect(testPlayer.resetHealth).toHaveBeenCalled();
-    expect(consumableManager.getCount("trailMix")).toBe(0);
     expect(not_generated).toBeTrue();
     expect(selectedCharacter).toBe(0);
+    expect(levelNum).toBe(1);
     expect(scene_num).toBe(0);
   });
 });
