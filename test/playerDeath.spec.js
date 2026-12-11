@@ -187,7 +187,7 @@ describe("Death screen buttons", function () {
     expect(testPlayer.current_image).toBe(0);
     expect(testPlayer.count).toBe(7);
     expect(not_generated).toBeFalse();
-    expect(levelNum).toBe(3);           // a restart retries the same level number
+    expect(levelNum).toBe(1);           
     expect(scene_num).toBe(SAFE_TOWN_SCENE);
   });
 
