@@ -5,7 +5,7 @@
 // after Barry is defeated (see startLevel() in sketch.js).
 // For now it is just a green screen; replace drawOverworld() with the real thing.
 // ============================================================
-const OVERWORLD_SCENE = 5;   // scene_num value used by draw() in sketch.js
+const OVERWORLD_SCENE = 6;   // scene_num value used by draw() in sketch.js (5 is the safe town)
 
 function startOverworld() {
   scene_num = OVERWORLD_SCENE;
