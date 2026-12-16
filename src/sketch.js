@@ -189,6 +189,9 @@ function draw() {
     case SAFE_TOWN_SCENE:
     drawSafeTown();
     break;
+    case OVERWORLD_SCENE:
+    drawOverworld();
+    break;
   }
   if (PERFORMANCE_METRICS.enabled) {
     updatePerformanceMetrics();
@@ -704,7 +707,7 @@ function startLevel1() {
 function startLevel(n) {
   levelNum = n;
   if (levelNum >= OVERWORLD_LEVEL) {
-    startOverworld();                    // overworld.js: back to the safe town
+    startOverworld();                    // overworld.js (placeholder)
     return;
   }
   const kind = levelNum === CORRIDOR_LEVEL ? "corridor" : levelNum === BOSS_LEVEL ? "boss" : "normal";
@@ -771,7 +774,7 @@ function movePlayer(){
   }
   else if (!dungeon.isLocked() && dungeon.isAtExitDoor(cx, cy)){
     if (levelNum >= LEVELS_BEFORE_BOSS) {
-      startLevel(levelNum + 1);        // corridor -> boss room -> overworld (the town): straight through
+      startLevel(levelNum + 1);        // corridor -> boss room -> overworld: straight through, no town
     } else {
       levelNum += 1;                   // ordinary levels: back to the safe town first
       player.setPosition(500, 300);
@@ -1698,6 +1701,7 @@ function restartGame() {
   inventoryOpen = false;
   inventoryProgress = 0;
   shopOpen = false;
+  levelNum = 1;   // a new run starts back at level 1
   scene_num = SAFE_TOWN_SCENE;
 }
 
@@ -1789,6 +1793,10 @@ function keyPressed(event) {
 }
 
 function mousePressed() {
+  if (scene_num === OVERWORLD_SCENE) {
+    returnToMainMenu();      // placeholder: click anywhere to leave the overworld
+    return;
+  }
   if (scene_num === 0) {
     pressMainMenuPlayButton();
     return;
