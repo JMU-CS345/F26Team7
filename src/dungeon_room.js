@@ -135,6 +135,13 @@ class DungeonRoom {
     const d = roomDoorTile(dir);
     this.map[d.row][d.col] = 5;
     this.buildSquares();
+    // the wall that used to be here is gone, so drop everything cached from the old map
+    this.openCollisionIndex = null;
+    this.lockedCollisionIndex = null;
+    if (this.backgroundGraphics) {
+      this.backgroundGraphics.remove();
+      this.backgroundGraphics = null;
+    }
   }
 
   drawDungeon() {

@@ -1,30 +1,18 @@
 // ============================================================
-// overworld.js  -  PLACEHOLDER for the overworld
+// overworld.js  -  the overworld is the safe town (shops + the dungeon gate)
 // ============================================================
-// The player arrives here by walking through the door that appears
-// after Barry is defeated (see startLevel() in sketch.js).
-// For now it is just a green screen; replace drawOverworld() with the real thing.
+// Walking through the purple door that appears after Barry is defeated
+// (see updateRoomLock() in sketch.js) calls startLevel(OVERWORLD_LEVEL),
+// which ends up here. We drop the player back in the safe town, and the
+// next trip through the dungeon gate starts again from the first level.
 // ============================================================
-const OVERWORLD_SCENE = 6;   // scene_num value used by draw() in sketch.js (5 is the safe town)
-
 function startOverworld() {
-  scene_num = OVERWORLD_SCENE;
+  levelNum = 1;                 // the next run through the gate starts from the beginning
+  shopOpen = false;
   inventoryOpen = false;
   inventoryProgress = 0;
+  player.setPosition(500, 300);
+  player.swingTimer = 0;
+  scene_num = SAFE_TOWN_SCENE;
   cursor(ARROW);
-}
-
-function drawOverworld() {
-  background(60, 130, 70);
-  push();
-  noStroke();
-  textAlign(CENTER, CENTER);
-  fill(255);
-  textSize(56);
-  text("OVERWORLD", width / 2, height / 2 - 40);
-  textSize(22);
-  text("Placeholder - the overworld will go here", width / 2, height / 2 + 20);
-  textSize(16);
-  text("Click anywhere to return to the main menu", width / 2, height / 2 + 60);
-  pop();
 }
